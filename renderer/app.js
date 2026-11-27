@@ -1,0 +1,523 @@
+// Kajet — okno: lista pism i notatek, edytor, notatka obok, szukanie, menu, zapis.
+// Reakcje przycisków i podpowiedzi przeniesione z rodzina/wzorzec_przyciskow.html i WYTYCZNE_INTERAKCJE.md.
+import { createEditor, plainText, parse, serialize } from './editor.js';
+
+const $ = s => document.querySelector(s), root = document.documentElement;
+const api = window.api, isMac = api.platform === 'darwin';
+root.classList.add(api.web ? 'frame-web' : isMac ? 'frame-mac' : 'frame-win');
+const store = { get(k, d) { try { const v = localStorage.getItem('kajet.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('kajet.' + k, JSON.stringify(v)); } catch (e) {} } };
+const errors = [];
+addEventListener('error', e => errors.push(String(e.message)));
+addEventListener('unhandledrejection', e => errors.push(String(e.reason && e.reason.message || e.reason)));
+
+/* ---------- KOPIUJ: JS — z rodzina/wzorzec_przyciskow.html (selektor: ikony + wszystkie przyciski z tekstem + wiersze listy) ---------- */
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest && e.target.closest('.ib, .tx, .tb, .menu button, .nav li[data-name], #folder'); if (!b || e.button || b.disabled) return;
+  b.classList.add('wcis'); const t0 = performance.now();
+  const up = () => { removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    setTimeout(() => b.classList.remove('wcis'), Math.max(0, 90 - (performance.now() - t0))); };
+  addEventListener('pointerup', up); addEventListener('pointercancel', up);
+});
+function zagraj(przycisk, klasa) {
+  przycisk.classList.remove('tak', 'nie', 'wlacz', 'wylacz'); void przycisk.offsetWidth; przycisk.classList.add(klasa);
+}
+/* ---------- KOPIUJ: JS — koniec ---------- */
+// „tak” po kliknięciu przycisku z tekstem
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.tb'); if (b && !b.disabled) zagraj(b, 'tak'); });
+// fokus po kliknięciu myszą nie zostaje na przycisku (wytyczne-uklad-i-przyciski, punkt 5)
+document.addEventListener('click', e => {
+  if (e.detail === 0) return;
+  const b = e.target.closest && e.target.closest('button');
+  if (b && document.activeElement === b) b.blur();
+}, true);
+
+/* ---------- podpowiedź po zatrzymaniu kursora (WYTYCZNE_INTERAKCJE, punkt 6) ---------- */
+let hintT = 0, hintEl = null, hintLast = 0;
+function hintShow(el) {
+  const h = document.getElementById('hint'), t = el.dataset.tipText || ''; if (!t) return;
+  const m = t.match(/^(.*?)\s*\(([^)]+)\)$/);
+  h.innerHTML = ''; const n = document.createElement('span'); n.textContent = m ? m[1] : t; h.appendChild(n);
+  if (m) { const k = document.createElement('kbd'); k.textContent = m[2]; h.appendChild(k); }
+  h.classList.add('on'); const r = el.getBoundingClientRect(), w = h.offsetWidth, hh = h.offsetHeight;
+  const below = r.bottom + 8 + hh < innerHeight;
+  h.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px';
+  h.style.top = (below ? r.bottom + 6 : r.top - hh - 6) + 'px';
+}
+function hintHide() { clearTimeout(hintT); if (hintEl) hintLast = Date.now(); hintEl = null; document.getElementById('hint').classList.remove('on'); }
+document.addEventListener('pointerover', e => {
+  const el = e.target.closest && e.target.closest('.ib, #docName, #folder'); if (!el || el === hintEl) return;
+  if (el.title) { el.dataset.tipText = el.title; el.removeAttribute('title'); }
+  hintHide(); hintEl = el;
+  hintT = setTimeout(() => { if (hintEl === el) hintShow(el); }, Date.now() - hintLast < 400 ? 0 : 1500);
+});
+document.addEventListener('pointerout', e => { const el = e.target.closest && e.target.closest('.ib, #docName, #folder'); if (el && el === hintEl && !el.contains(e.relatedTarget)) hintHide(); });
+addEventListener('pointerdown', hintHide, true); addEventListener('wheel', hintHide, { passive: true });
+
+// skróty zapisujemy jako „mod+shift+N”, a pokazujemy zgodnie z systemem: ⇧⌘N na Macu, Ctrl+Shift+N na Windows
+const fmtKey = k => { const p = k.split('+'); let key = p.pop(); if (key === 'klik') key = _t('klik');
+  return isMac ? p.map(x => ({ mod: '⌘', shift: '⇧', alt: '⌥' })[x]).reverse().join('') + (key.length > 1 && p.length ? ' ' : '') + key : p.map(x => ({ mod: 'Ctrl', shift: 'Shift', alt: 'Alt' })[x]).concat(key).join('+'); };
+const tipText = (name, key) => _t(name) + (key ? ' (' + fmtKey(key) + ')' : '');
+const setTip = (el, name, key) => { el.dataset.tipText = tipText(name, key); el.removeAttribute('title'); el.setAttribute('aria-label', _t(name)); };
+for (const el of document.querySelectorAll('[data-tip]')) setTip(el, el.dataset.tip, el.dataset.key);
+for (const el of document.querySelectorAll('[data-t]')) el.textContent = _t(el.dataset.t);
+for (const el of document.querySelectorAll('[data-tp]')) el.placeholder = _t(el.dataset.tp);
+$('#qk').textContent = fmtKey('mod+F');
+
+let tipT = 0;
+function tip(text) { const t = $('#tip'); t.textContent = text; t.classList.add('on'); clearTimeout(tipT); tipT = setTimeout(() => t.classList.remove('on'), 2600); }
+
+/* ---------- stan ---------- */
+let docs = [], dir = '', dirErr = false, lastBeside = store.get('lastBeside', null), activePane = null;
+// każda operacja zmieniająca listę (nowy plik, zmiana nazwy, kosz, zmiana folderu) podbija licznik: lista czytana z dysku
+// przed taką operacją jest już nieaktualna i nie może nadpisać nowszego stanu
+let gen = 0;
+const same = (a, b) => !!a && !!b && a.kind === b.kind && a.name === b.name;
+const row = d => docs.find(x => same(x, d));
+const NEW = { pisma: 'Nowe pismo', notatki: 'Nowa notatka' };
+
+function setSaved(text, bad) { const s = $('#saved'); s.textContent = text ? _t(text) : ''; s.classList.toggle('bad', !!bad); }
+
+// Jedno otwarte pismo albo notatka: edytor, plik, zapis po chwili bez pisania.
+function makePane(mount, isMain) {
+  const p = { doc: null, dirty: false, timer: 0, modified: 0, isMain };
+  p.ed = createEditor(mount, {
+    placeholder: () => _t(isMain ? 'Zacznij pisać…' : 'Pusta notatka'),
+    menuUndo: isMac && !api.web,   // w programie na Macu Cofnij i Ponów przychodzą z menu (⌘Z), więc edytor nie łapie ich drugi raz
+    onChange() { p.dirty = true; clearTimeout(p.timer); p.timer = setTimeout(() => p.flush(), 600); if (isMain) { setSaved('Zapisuję…'); count(); } },
+    onState() { if (activePane === p) syncFmt(); },
+  });
+  mount.addEventListener('focusin', () => { activePane = p; syncFmt(); });
+  // zapisy idą po kolei; zmiany zrobione w trakcie zapisu trafiają do następnego
+  let chain = Promise.resolve(true);
+  p.flush = () => chain = chain.then(async () => {
+    clearTimeout(p.timer);
+    if (!p.doc) { p.dirty = false; return true; }
+    if (!p.dirty) return true;
+    const d = p.doc, text = p.ed.get(); p.dirty = false;
+    const done = m => { if (p.doc !== d) return; p.modified = m; const x = row(d); if (x) { x.text = text; x.modified = m; } if (isMain && !p.dirty) setSaved('Zapisano'); renderLists(); };
+    try { done((await api.docSave(d.kind, d.name, text)).modified); return true; }
+    catch (err) {
+      if (p.doc !== d) return true;   // pismo w tym czasie zamknięto (kosz, plik usunięty z zewnątrz) — nie ma czego ratować w tym panelu
+      // plik zniknął z dysku (chmura, inny program), a w oknie są zmiany: zapisujemy je jako nowy plik, żeby tekst nie przepadł
+      try {
+        if (!(await api.docRead(d.kind, d.name))) {
+          gen++; const nd = await api.docNew(d.kind, d.name, text), old = row(d);
+          if (old) { old.name = nd.name; old.text = text; old.modified = nd.modified; } else docs.push(nd);
+          d.name = nd.name; done(nd.modified); layout(); tip(_t('Pliku nie było już na dysku — zapisano go na nowo') + ': ' + nd.name); return true;
+        }
+      } catch (e2) {}
+      p.dirty = true; if (isMain) setSaved('Nie udało się zapisać', true);
+      tip(_t('Nie udało się zapisać') + ': ' + d.name); return false;
+    }
+  });
+  p.open = async d => {
+    p.ed.lock(true);   // w trakcie przełączania edytor nie przyjmuje pisania
+    try {
+      if (!(await p.flush())) { tip(_t('Najpierw trzeba zapisać') + ': ' + (p.doc ? p.doc.name : '')); return false; }   // poprzedni plik zostaje otwarty, żeby nic nie zginęło
+      if (!d) { p.doc = null; p.ed.set(''); return true; }
+      const r = await api.docRead(d.kind, d.name);
+      if (!r) { tip(_t('Nie udało się otworzyć') + ': ' + d.name); return false; }
+      clearTimeout(p.timer); p.dirty = false;
+      p.doc = { kind: d.kind, name: d.name }; p.modified = r.modified; p.ed.set(r.text);
+      const x = row(d); if (x) { x.text = r.text; x.modified = r.modified; }
+      return true;
+    } finally { p.ed.lock(false); }
+  };
+  // otwarte pismo bez niezapisanych zmian wczytuje treść zmienioną poza Kajetem (zawsze z pliku, nie z listy)
+  p.refresh = async () => { const d = p.doc, r = d && await api.docRead(d.kind, d.name); if (r && p.doc === d && !p.dirty) { p.modified = r.modified; p.ed.set(r.text); } };
+  p.drop = () => { clearTimeout(p.timer); p.dirty = false; p.doc = null; p.ed.set(''); };
+  return p;
+}
+const main = makePane($('#ed'), true), side = makePane($('#note'), false);
+activePane = main;
+// kliknięcie obok kolumny tekstu też stawia kursor w edytorze
+$('#scroll').addEventListener('mousedown', e => { if (e.target === $('#scroll') || e.target === $('#ed')) { e.preventDefault(); main.ed.focus(); } });
+$('#noteScroll').addEventListener('mousedown', e => { if (e.target === $('#noteScroll') || e.target === $('#note')) { e.preventDefault(); side.ed.focus(); } });
+
+/* ---------- lista ---------- */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function hl(text, q) {
+  if (!q) return esc(text); const i = text.toLowerCase().indexOf(q); if (i < 0) return esc(text);
+  return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length));
+}
+function when(ms) {
+  const d = new Date(ms), n = new Date();
+  if (d.toDateString() === n.toDateString()) return _t('dzisiaj');
+  return d.toLocaleDateString(_lang === 'pl' ? 'pl-PL' : 'en-GB', d.getFullYear() === n.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
+}
+const plainCache = new Map();   // tekst bez znaczników, liczony raz na wersję pliku
+function plain(d) { const c = plainCache.get(d); if (c && c.text === d.text) return c.plain; const v = plainText(d.text).replace(/\s+/g, ' ').trim(); plainCache.set(d, { text: d.text, plain: v }); return v; }
+const SIDE_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path class="fill" d="M9.5 3.5h2.5a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H9.5z"/></svg>';
+function renderLists() {
+  const q = $('#q').value.trim().toLowerCase();
+  for (const [kind, ul, n] of [['pisma', '#listP', '#nP'], ['notatki', '#listN', '#nN']]) {
+    const all = docs.filter(d => d.kind === kind).sort((a, b) => b.modified - a.modified);
+    $(n).textContent = all.length || '';
+    let html = '';
+    for (const d of all) {
+      const body = plain(d); let meta = kind === 'pisma' ? when(d.modified) : (body.startsWith(d.name) ? body.slice(d.name.length).trim() : body).slice(0, 80);   // notatka zwykle zaczyna się od własnego tytułu
+      if (q) { const i = body.toLowerCase().indexOf(q); if (!d.name.toLowerCase().includes(q) && i < 0) continue; if (i >= 0) meta = (i > 18 ? '…' : '') + body.slice(Math.max(0, i - 18), i + 60); }
+      html += `<li data-kind="${kind}" data-name="${esc(d.name)}" class="${same(d, main.doc) ? 'sel' : ''} ${same(d, side.doc) ? 'side' : ''}"><span class="t">${hl(d.name, q)}</span><span class="m">${hl(meta, q)}</span>` +
+        `<button class="ib" data-beside data-tip-text="${esc(tipText('Otwórz obok', 'alt+klik'))}" aria-label="${esc(_t('Otwórz obok'))}">${SIDE_ICON}</button></li>`;
+    }
+    if (!html) html = `<li class="none">${esc(_t(q ? 'Nic nie znaleziono' : kind === 'pisma' ? 'Nie ma jeszcze pism' : 'Nie ma jeszcze notatek'))}</li>`;
+    $(ul).innerHTML = html;
+  }
+}
+function firstHit() { const li = document.querySelector('#lists li[data-name]'); return li ? row({ kind: li.dataset.kind, name: li.dataset.name }) : null; }
+
+/* ---------- otwieranie ---------- */
+function layout() {
+  const d = main.doc;
+  $('#docName').textContent = d ? d.name : ''; $('#docName').hidden = !d || !$('#docIn').hidden;
+  $('#empty').hidden = !!d; $('#scroll').hidden = !d; $('#count').hidden = !d;
+  $('#emptyText').textContent = _t(dirErr ? 'Nie udało się otworzyć folderu z pismami.' : docs.length ? 'Wybierz pismo z listy albo zacznij nowe.' : 'Nie ma tu jeszcze żadnego pisma ani notatki.');
+  $('#emptyNew').hidden = dirErr; $('#emptyDir').hidden = !dirErr;
+  if (!d) setSaved('');
+  document.body.classList.toggle('nonote', !side.doc);
+  $('#noteBtn').setAttribute('aria-pressed', !!side.doc);
+  $('#noteName').textContent = side.doc ? side.doc.name : '';
+  for (const b of document.querySelectorAll('.fmt .ib, #outBtn')) b.disabled = !d && !(side.doc && b.dataset.cmd);
+  document.title = d ? d.name + ' — Kajet' : 'Kajet';
+  store.set('cur', main.doc); store.set('beside', side.doc);
+  renderLists(); count(); syncFmt();
+}
+async function openMain(d, q) {
+  if (d && same(d, side.doc)) { await side.flush(); if (side.dirty) return false; side.drop(); }
+  const ok = await main.open(d);
+  if (ok) { setSaved(d ? 'Zapisano' : ''); $('#scroll').scrollTop = 0; }
+  layout();
+  if (ok && q && main.ed.find(q)) main.ed.focus();
+  return ok;
+}
+async function openBeside(d, btn) {
+  if (same(d, main.doc)) { if (btn) zagraj(btn, 'nie'); tip(_t('To jest już otwarte w edytorze')); return false; }
+  if (same(d, side.doc)) return closeBeside();
+  const ok = await side.open(d);
+  if (ok) { lastBeside = side.doc; store.set('lastBeside', lastBeside); $('#noteScroll').scrollTop = 0; }
+  layout(); return ok;
+}
+async function closeBeside() { await side.flush(); if (side.dirty) return false; side.drop(); layout(); return true; }
+async function toggleBeside() {
+  if (side.doc) return closeBeside();
+  const pick = (lastBeside && row(lastBeside) && !same(lastBeside, main.doc) && row(lastBeside))
+    || docs.filter(d => d.kind === 'notatki' && !same(d, main.doc)).sort((a, b) => b.modified - a.modified)[0];
+  if (!pick) { zagraj($('#noteBtn'), 'nie'); tip(_t('Nie ma jeszcze żadnej notatki — dodaj ją plusem przy „Notatki”')); return false; }
+  return openBeside(pick);
+}
+async function newDoc(kind, base) {
+  gen++; const d = await api.docNew(kind, base || _t(NEW[kind]), '');
+  docs.push(d);
+  if (await openMain(d)) { if (base) main.ed.focus(); else startRename(); }
+  return d;
+}
+async function trashDoc(d) {
+  // najpierw zapis i kosz, dopiero potem zamknięcie panelu: gdy kosz zawiedzie, pismo zostaje otwarte z całą treścią
+  for (const p of [main, side]) if (same(d, p.doc)) await p.flush();
+  gen++;
+  if (!(await api.docTrash(d.kind, d.name))) { tip(_t('Nie udało się przenieść do kosza')); layout(); return false; }
+  for (const p of [main, side]) if (same(d, p.doc)) p.drop();
+  docs = docs.filter(x => !same(x, d));
+  if (!main.doc) await openMain(docs.filter(x => !same(x, side.doc)).sort((a, b) => b.modified - a.modified)[0] || null); else layout();
+  tip(_t('Przeniesiono do kosza') + ': ' + d.name); return true;
+}
+
+/* ---------- zmiana nazwy ---------- */
+function startRename() {
+  if (!main.doc) return;
+  const i = $('#docIn'); i.value = main.doc.name; i.hidden = false; $('#docName').hidden = true; i.focus(); i.select();
+}
+let renaming = false;
+async function endRename(commit) {
+  const i = $('#docIn'); if (i.hidden || renaming) return;
+  const to = i.value.trim(), d = main.doc;
+  if (commit && d && to && to !== d.name) {
+    renaming = true;
+    try {
+      await main.flush(); gen++;
+      const r = await api.docRename(d.kind, d.name, to);
+      // w trakcie zmiany nazwy w edytorze mogło już stanąć inne pismo (kliknięcie na liście) — nazwę dostaje to, którego dotyczyła
+      if (r == null) { tip(_t('Plik o tej nazwie już istnieje')); if (main.doc === d) { i.focus(); i.select(); return; } }
+      else { const x = row(d); if (x) x.name = r;
+        if (same(lastBeside, d)) { lastBeside = { kind: d.kind, name: r }; store.set('lastBeside', lastBeside); }
+        d.name = r; }
+    } catch (err) { tip(_t('Nie udało się zmienić nazwy')); }
+    finally { renaming = false; }
+  }
+  i.hidden = true; layout(); if (main.doc) main.ed.focus();
+}
+$('#docName').onclick = startRename;
+$('#docIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); endRename(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); endRename(false); } });
+$('#docIn').addEventListener('blur', () => endRename(true));
+
+/* ---------- formatowanie i licznik ---------- */
+function syncFmt() {
+  const p = activePane && activePane.doc ? activePane : main, a = p.doc ? p.ed.active() : {};
+  for (const b of document.querySelectorAll('.fmt .ib')) b.setAttribute('aria-pressed', !!a[b.dataset.cmd]);
+}
+for (const b of document.querySelectorAll('.fmt .ib')) {
+  b.addEventListener('mousedown', e => e.preventDefault());   // przycisk nie zabiera kursora z tekstu
+  b.onclick = () => { const p = activePane && activePane.doc ? activePane : main; if (!p.doc) return; zagraj(b, p.ed.cmd(b.dataset.cmd) ? 'tak' : 'nie'); syncFmt(); };
+}
+function plural(n, one, few, many) { if (_lang !== 'pl') return n === 1 ? one : many; return n === 1 ? one : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? few : many; }
+function count() {
+  if (!main.doc) { $('#count').textContent = ''; return; }
+  const w = (main.ed.text().match(/[\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*/gu) || []).length;
+  $('#count').textContent = w + ' ' + _t(plural(w, 'słowo', 'słowa', 'słów'));
+}
+
+/* ---------- menu (górna krawędź: góra obszaru roboczego + 12 px — wytyczne-uklad-i-przyciski, punkt 2) ---------- */
+const POP_GAP = 12;
+let menuFor = null;
+function showMenu(rows, at) {
+  const m = $('#menu'); m.innerHTML = '';
+  for (const r of rows) {
+    if (r === '-') { m.appendChild(document.createElement('hr')); continue; }
+    const [label, fn, right, cls] = r;
+    if (cls === 'info') { const d = document.createElement('div'); d.className = 'info'; d.textContent = label; m.appendChild(d); continue; }
+    const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls;
+    if (right === '✓') b.classList.add('on'); else if (right) { const k = document.createElement('kbd'); k.textContent = right; b.appendChild(k); }
+    b.onclick = () => { closeMenu(); fn(); }; m.appendChild(b);
+  }
+  m.hidden = false; const w = m.offsetWidth, h = m.offsetHeight;
+  if (at instanceof Element) {
+    const r = at.getBoundingClientRect(); menuFor = at;
+    m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
+    m.style.top = (at.closest('header') ? $('main').getBoundingClientRect().top + POP_GAP : r.bottom + 6) + 'px';
+  } else { menuFor = null; m.style.left = Math.max(8, Math.min(innerWidth - w - 8, at.x)) + 'px'; m.style.top = Math.max(8, Math.min(innerHeight - h - 8, at.y)) + 'px'; }
+}
+function closeMenu() { $('#menu').hidden = true; menuFor = null; }
+const toggleMenu = (btn, rows) => { if (menuFor === btn) closeMenu(); else showMenu(rows(), btn); };
+document.addEventListener('pointerdown', e => { if (!$('#menu').hidden && !e.target.closest('#menu') && !(menuFor && menuFor.contains(e.target))) closeMenu(); if (!$('#keys').hidden && !e.target.closest('#keys')) $('#keys').hidden = true; }, true);
+addEventListener('blur', closeMenu); addEventListener('resize', closeMenu);
+
+/* ---------- motyw i znaczniki ---------- */
+const sysDark = matchMedia('(prefers-color-scheme: dark)');
+const themeMode = () => store.get('theme', 'system');
+function applyTheme() {
+  const m = themeMode(), dark = m === 'dark' || (m === 'system' && sysDark.matches);
+  if (dark) root.dataset.theme = 'dark'; else delete root.dataset.theme;
+  const cs = getComputedStyle(root);
+  api.chromeColors(cs.getPropertyValue('--bg').trim(), cs.getPropertyValue('--text2').trim());
+}
+function setThemeMode(m) { store.set('theme', m); applyTheme(); }
+sysDark.addEventListener('change', applyTheme);
+function setMarks(v) { store.set('marks', !!v); main.ed.setMarks(v); side.ed.setMarks(v); }
+
+/* ---------- ustawienia i aktualizacje (WYTYCZNE_INTERAKCJE, punkt 8) ---------- */
+let updState = null;
+function updShow(s) {
+  updState = s;
+  const on = !!(s && /^(available|downloading|ready|opened)$/.test(s.state)), b = $('#setBtn');
+  b.classList.toggle('upd', on);
+  b.dataset.tipText = _t('Ustawienia') + (on && s.version ? ' · ' + _t('Nowa wersja') + ' ' + s.version : '');
+  if (menuFor === b) showMenu(settingsRows(), b);   // otwarte menu pokazuje bieżący postęp
+}
+function settingsRows() {
+  const u = updState || {}, tm = themeMode(), marks = store.get('marks', false);
+  const rows = [
+    [_t('Jasny motyw'), () => setThemeMode('light'), tm === 'light' ? '✓' : ''],
+    [_t('Ciemny motyw'), () => setThemeMode('dark'), tm === 'dark' ? '✓' : ''],
+    [_t('Motyw jak w systemie'), () => setThemeMode('system'), tm === 'system' ? '✓' : ''],
+    '-',
+    [_t('Skróty klawiszowe'), () => toggleKeys(true), '?'],
+    '-',
+    [_t('Pokazuj znaczniki formatowania'), () => setMarks(!marks), marks ? '✓' : ''],
+    [_t('Zmień folder z pismami…'), chooseDir],
+    [_t(isMac ? 'Pokaż folder w Finderze' : 'Pokaż folder w Eksploratorze'), () => api.docReveal()],
+    '-',
+    ['Kajet ' + (u.current || ''), null, '', 'info'],
+  ];
+  const inst = () => api.updateInstall();
+  if (u.state === 'available') rows.push([_t('Zainstaluj wersję') + ' ' + u.version, inst, '', 'acc']);
+  else if (u.state === 'downloading') rows.push([_t('Pobieram wersję') + ' ' + u.version + (u.size ? ' — ' + Math.min(100, Math.round(u.got / u.size * 100)) + '%' : ''), null, '', 'info']);
+  else if (u.state === 'ready') rows.push([_t('Instaluję…'), null, '', 'info']);
+  else if (u.state === 'opened') rows.push([_t('Przeciągnij Kajet do Programów'), inst, '', 'acc']);
+  else rows.push([_t('Sprawdź aktualizacje'), checkUpdates]);
+  return rows;
+}
+async function checkUpdates() {
+  tip(_t('Sprawdzam aktualizacje…'));
+  const s = await api.updateCheck(); updShow({ ...(updState || {}), ...s });
+  if (s.state === 'available') tip(_t('Dostępna wersja') + ' ' + s.version + ' — ' + _t('zainstalujesz ją w ustawieniach'));
+  else if (s.state === 'none') tip(_t('Masz najnowszą wersję') + ' (' + (s.current || '') + ')');
+  else tip(_t('Nie udało się sprawdzić aktualizacji'));
+}
+const UPDERR = { network: 'brak połączenia', incomplete: 'pobrany plik jest niepełny', checksum: 'pobrany plik jest uszkodzony', disk: 'nie udało się zapisać pliku', save: 'najpierw trzeba zapisać zmiany' };
+api.onUpdateStatus(s => { const err = s && s.error && updState && /^(downloading|ready)$/.test(updState.state); updShow(s); if (err) tip(_t('Nie udało się pobrać aktualizacji') + ': ' + _t(UPDERR[s.error] || UPDERR.network)); });
+api.updateGet().then(updShow);
+async function chooseDir() {
+  if (!(await flushAll())) return;
+  const d = await api.dirChoose(_t('Folder z pismami i notatkami'));
+  if (!d) return;
+  gen++;
+  main.drop(); side.drop(); lastBeside = null; store.set('lastBeside', null); store.set('cur', null); store.set('beside', null);
+  await start();
+}
+$('#setBtn').onclick = () => toggleMenu($('#setBtn'), settingsRows);
+$('#folder').onclick = () => api.docReveal();
+$('#dirBtn').onclick = chooseDir;
+
+/* ---------- wydruk i PDF ---------- */
+async function printDoc() { if (!main.doc) return; await main.flush(); await api.print(); }
+async function pdfDoc() {
+  if (!main.doc) return; await main.flush();
+  try { const f = await api.pdf(main.doc.name, _t('Zapisz jako PDF')); if (f) tip(_t('Zapisano PDF') + ': ' + f.split(/[\\/]/).pop()); }
+  catch (err) { tip(_t('Nie udało się zapisać PDF')); }
+}
+$('#outBtn').onclick = () => toggleMenu($('#outBtn'), () => [[_t('Drukuj…'), printDoc, fmtKey('mod+P')], [_t('Zapisz jako PDF…'), pdfDoc]]);
+
+/* ---------- skróty ---------- */
+const KEYS = [['Nowe pismo', 'mod+N'], ['Nowa notatka', 'mod+shift+N'], ['Szukaj we wszystkim', 'mod+F'], ['Drukuj…', 'mod+P'], ['Pogrubienie', 'mod+B'], ['Kursywa', 'mod+I'],
+  ['Cofnij', 'mod+Z'], ['Ponów', 'mod+shift+Z'], ['Nowy wiersz w tym samym akapicie', 'shift+Enter'], ['Otwórz obok', 'alt+klik'], ['Skróty klawiszowe', '?']];
+function toggleKeys(v) {
+  const k = $('#keys'); if (v === undefined) v = k.hidden; k.hidden = !v; if (!v) return;
+  k.innerHTML = `<h2>${esc(_t('Skróty klawiszowe'))}</h2><dl>` + KEYS.map(([n, key]) => `<dt>${esc(_t(n))}</dt><dd><kbd class="k">${esc(key === '?' ? '?' : fmtKey(key))}</kbd></dd>`).join('') +
+    `</dl><p style="color:var(--muted);margin:12px 0 0">${esc(_t('W tekście: # i spacja robi nagłówek, - i spacja listę, > i spacja cytat.'))}</p>`;
+}
+const typing = () => { const a = document.activeElement; return !!a && (a.isContentEditable || /^(INPUT|TEXTAREA)$/.test(a.tagName)); };
+document.addEventListener('keydown', e => {
+  const mod = isMac ? e.metaKey : e.ctrlKey, k = e.key.toLowerCase();
+  if (e.key === 'Escape') {
+    if (!$('#menu').hidden) return closeMenu();
+    if (!$('#keys').hidden) { $('#keys').hidden = true; return; }
+    if (document.activeElement === $('#q')) { $('#q').value = ''; renderLists(); main.ed.focus(); }
+    return;
+  }
+  if (mod && !e.altKey && k === 'n') { e.preventDefault(); if (!e.repeat && !dirErr) newDoc(e.shiftKey ? 'notatki' : 'pisma'); }
+  else if (mod && !e.altKey && !e.shiftKey && k === 'f') { e.preventDefault(); if (document.body.classList.contains('noside')) toggleSide(true); $('#q').focus(); $('#q').select(); }
+  else if (mod && !e.altKey && !e.shiftKey && k === 'p') { e.preventDefault(); printDoc(); }
+  else if (e.key === '?' && !mod && !typing()) { e.preventDefault(); toggleKeys(); }
+}, true);
+api.onMenuCmd(c => { const a = document.activeElement; if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) document.execCommand(c); else (activePane && activePane.doc ? activePane : main).ed.cmd(c); });
+
+/* ---------- lista: kliknięcia, szukanie, menu wiersza ---------- */
+function toggleSide(v) { const off = v === undefined ? !document.body.classList.contains('noside') : !v; document.body.classList.toggle('noside', off); $('#sideBtn').setAttribute('aria-pressed', !off); store.set('side', !off); }
+$('#sideBtn').onclick = () => toggleSide();
+$('#noteBtn').onclick = toggleBeside;
+$('#noteClose').onclick = closeBeside;
+$('#noteFull').onclick = async () => { const d = side.doc; if (d && await closeBeside()) openMain(d); };
+document.addEventListener('click', e => { const b = e.target.closest('[data-new]'); if (b) { if (b.classList.contains('ib')) zagraj(b, 'tak'); newDoc(b.dataset.new); } });
+$('#lists').addEventListener('click', e => {
+  const li = e.target.closest('li[data-name]'); if (!li) return;
+  const d = row({ kind: li.dataset.kind, name: li.dataset.name }); if (!d) return;
+  const sb = e.target.closest('[data-beside]');
+  if (sb || e.altKey) openBeside(d, sb); else if (!same(d, main.doc)) openMain(d, $('#q').value.trim()); else if ($('#q').value.trim()) main.ed.find($('#q').value.trim());
+});
+$('#lists').addEventListener('contextmenu', e => {
+  const li = e.target.closest('li[data-name]'); if (!li) return; e.preventDefault();
+  const d = row({ kind: li.dataset.kind, name: li.dataset.name }); if (!d) return;
+  showMenu([
+    [_t('Otwórz'), () => openMain(d)],
+    [_t(same(d, side.doc) ? 'Zamknij notatkę obok' : 'Otwórz obok'), () => openBeside(d)],
+    '-',
+    [_t('Zmień nazwę…'), async () => { if (same(d, main.doc) || await openMain(d)) startRename(); }],
+    [_t(isMac ? 'Pokaż w Finderze' : 'Pokaż w Eksploratorze'), () => api.docReveal(d.kind, d.name)],
+    '-',
+    [_t('Przenieś do kosza'), () => trashDoc(d)],
+  ], { x: e.clientX, y: e.clientY });
+});
+$('#q').addEventListener('input', renderLists);
+$('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const d = firstHit(), q = $('#q').value.trim(); if (d) (same(d, main.doc) ? Promise.resolve(main.ed.find(q)) : openMain(d, q)).then(() => main.ed.focus()); } });
+
+/* ---------- start, odświeżanie, zamykanie ---------- */
+const flushAll = async () => { const a = await main.flush(), b = await side.flush(); return a && b; };
+api.onFlush(flushAll);
+api.onFullscreen(v => root.classList.toggle('fs', !!v));
+async function reload() {
+  const g = ++gen;
+  let r; try { r = await api.docsList(); } catch (err) { if (g === gen) { dirErr = true; docs = []; } throw err; }
+  if (g !== gen) return null;   // w międzyczasie coś się zmieniło — ta lista jest już nieaktualna
+  dir = r.dir; dirErr = false;
+  // pliki zmienione poza Kajetem (chmura, inny program): otwarte pismo bez niezapisanych zmian wczytuje się na nowo
+  const mine = new Map([main, side].filter(p => p.doc && p.dirty).map(p => [p.doc.kind + '/' + p.doc.name, p]));
+  docs = r.docs.map(d => { const p = mine.get(d.kind + '/' + d.name); return p ? { ...d, text: p.ed.get() } : d; });
+  for (const p of [main, side]) {
+    if (!p.doc || p.dirty) continue;
+    const x = row(p.doc);
+    if (!x) p.drop();
+    else if (x.modified > p.modified + 1) await p.refresh();
+  }
+  $('#folder').textContent = '\u200e' + dir;   // znak kierunku: długa ścieżka ucina się od początku, a ukośniki zostają na miejscu
+  $('#folder').dataset.tipText = _t(isMac ? 'Pokaż folder w Finderze' : 'Pokaż folder w Eksploratorze');
+  return r;
+}
+async function start() {
+  try { if (!(await reload())) return; } catch (err) { layout(); tip(_t('Nie udało się otworzyć folderu z pismami.')); return; }
+  const cur = store.get('cur', null), bes = store.get('beside', null);
+  const first = (cur && row(cur)) || docs.filter(d => d.kind === 'pisma').sort((a, b) => b.modified - a.modified)[0] || docs[0] || null;
+  await openMain(first);
+  if (bes && row(bes) && !same(bes, main.doc)) await openBeside(bes);
+  layout();
+}
+let refreshing = false;
+addEventListener('focus', async () => { if (refreshing) return; refreshing = true; try { if (!(await reload())) return; if (!main.doc && docs.length) await openMain(docs.filter(x => !same(x, side.doc))[0] || null); else layout(); } catch (e) { layout(); } finally { refreshing = false; } });
+
+applyTheme();
+toggleSide(store.get('side', true));
+setMarks(store.get('marks', false));
+const ready = start().then(() => { if (main.doc) main.ed.focus(); });
+
+/* ---------- polecenia do testów (umiejętność `test-w-przegladarce`) ---------- */
+window.kajetTest = {
+  ready: () => ready,
+  state: () => ({ cur: main.doc, beside: side.doc, dirty: main.dirty || side.dirty, docs: docs.map(d => d.kind + '/' + d.name), saved: $('#saved').textContent, theme: root.dataset.theme || 'light', marks: store.get('marks', false), errors: [...errors] }),
+  open: (kind, name) => openMain(row({ kind, name })),
+  beside: (kind, name) => openBeside(row({ kind, name })),
+  closeBeside, newDoc, flush: flushAll, reload,
+  rename: async to => { startRename(); $('#docIn').value = to; await endRename(true); return main.doc && main.doc.name; },
+  trash: (kind, name) => trashDoc(row({ kind, name })),
+  set: md => { main.ed.set(md); }, md: () => main.ed.get(), text: () => main.ed.text(), besideMd: () => side.ed.get(), find: q => main.ed.find(q) && main.ed.selection(), typeKeys: t => main.ed.typeKeys(t),
+  type: t => { main.ed.focus(); main.ed.insertText(t); }, cmd: c => main.ed.cmd(c), selectAll: () => main.ed.selectAll(),
+  search: q => { $('#q').value = q; renderLists(); return [...document.querySelectorAll('#lists li[data-name]')].map(li => li.dataset.kind + '/' + li.dataset.name); },
+  theme: m => setThemeMode(m), marks: v => setMarks(v), side: v => toggleSide(v), settings: () => showMenu(settingsRows(), $('#setBtn')), keys: v => toggleKeys(v),
+  async sprawdziany() {
+    const bad = [], ok = (c, m) => { if (!c) bad.push(m); }, wait = ms => new Promise(r => setTimeout(r, ms));
+    const was = { cur: main.doc, bes: side.doc, marks: store.get('marks', false) };
+    // 1. Markdown przechodzi przez edytor bez zmian
+    for (const md of ['# Tytuł\n\nAkapit z **pogrubieniem** i *kursywą*.', '## Lista\n\n- raz\n- dwa\n- trzy', '> Cytat w jednym akapicie.', 'Pierwszy wiersz\\\ndrugi wiersz', '1. jeden\n2. dwa'])
+      ok(serialize(parse(md)) === md, 'Markdown zmienia się po przejściu przez edytor: ' + JSON.stringify(md) + ' → ' + JSON.stringify(serialize(parse(md))));
+    // 2. nowe pismo, pisanie, zapis po chwili
+    const d = await newDoc('pisma', 'Sprawdzian'); ok(same(main.doc, d), 'nowe pismo otwiera się w edytorze');
+    main.ed.insertText('Ala ma kota'); ok(main.dirty, 'po wpisaniu tekstu pismo czeka na zapis');
+    await flushAll(); ok(!main.dirty && (await api.docRead('pisma', d.name)).text === 'Ala ma kota', 'tekst trafia do pliku');
+    ok($('#count').textContent.startsWith('3 '), 'licznik pokazuje 3 słowa, jest: ' + $('#count').textContent);
+    // 3. pogrubienie i cofanie
+    main.ed.selectAll(); main.ed.cmd('bold'); ok(main.ed.get() === '**Ala ma kota**', 'pogrubienie zapisuje się jako **…**, jest: ' + main.ed.get());
+    main.ed.cmd('undo'); ok(main.ed.get() === 'Ala ma kota', 'cofnięcie zdejmuje pogrubienie');
+    main.ed.cmd('h'); ok(main.ed.get() === '# Ala ma kota', 'pierwszy akapit staje się nagłówkiem #, jest: ' + main.ed.get()); main.ed.cmd('h');
+    main.ed.cmd('list'); ok(main.ed.get() === '- Ala ma kota', 'lista zapisuje się jako „- ”, jest: ' + main.ed.get()); main.ed.cmd('list');
+    main.ed.cmd('quote'); ok(main.ed.get() === '> Ala ma kota', 'cytat zapisuje się jako „> ”, jest: ' + main.ed.get()); main.ed.cmd('quote');
+    // 4. nieudany zapis nie gubi tekstu
+    if (api.web) { api._failSave = 1; main.ed.end(); main.ed.insertText('!'); ok(!(await main.flush()) && main.dirty, 'nieudany zapis zostawia pismo jako niezapisane'); ok(await main.flush(), 'kolejna próba zapisuje'); }
+    // 5. zmiana nazwy, szukanie, notatka obok
+    const n2 = await this.rename('Sprawdzian po zmianie'); ok(n2 === 'Sprawdzian po zmianie' && !row({ kind: 'pisma', name: 'Sprawdzian' }), 'zmiana nazwy zmienia plik');
+    ok(this.search('ala ma').includes('pisma/Sprawdzian po zmianie'), 'szukanie znajduje tekst z pisma'); ok(this.search('zzzqqq').length === 0, 'szukanie bez wyników daje pustą listę'); this.search('');
+    const n = await newDoc('notatki', 'Sprawdzian notatka'); await openMain(row({ kind: 'pisma', name: n2 }));
+    ok(await openBeside(n) && same(side.doc, n) && !document.body.classList.contains('nonote'), 'notatka otwiera się obok');
+    ok(!(await openBeside(main.doc)), 'tego samego pliku nie da się otworzyć obok siebie');
+    side.ed.insertText('zapisek'); await flushAll(); ok((await api.docRead('notatki', n.name)).text === 'zapisek', 'notatka obok zapisuje się do swojego pliku');
+    // 6. wyrównanie pod górnym paskiem i menu (wytyczne-uklad-i-przyciski, punkt 7)
+    const top = s => +$(s).getBoundingClientRect().top.toFixed(1);
+    if (!document.body.classList.contains('noside') && innerWidth > 900) ok(top('.search') === top('main') && top('main') === top('.card'), `lista, edytor i karta notatki zaczynają się na jednej linii (${top('.search')}, ${top('main')}, ${top('.card')})`);
+    showMenu(settingsRows(), $('#setBtn')); ok(top('#menu') === top('main') + 12, 'menu ustawień zaczyna się 12 px pod linią obszaru roboczego');
+    ok(Math.abs($('#menu').getBoundingClientRect().right - $('#setBtn').getBoundingClientRect().right) < 1.5, 'menu ustawień równo z prawą krawędzią przycisku'); closeMenu();
+    ok($('header').lastElementChild.id === 'setBtn', 'przycisk ustawień jest ostatni w górnym pasku');
+    // 7. znaczniki formatowania to ozdobniki — nie trafiają do pliku
+    main.ed.set('# Tytuł\n\n**a**'); setMarks(true); ok($('#ed .mk') && main.ed.get() === '# Tytuł\n\n**a**', 'włączone znaczniki nie zmieniają treści'); setMarks(was.marks);
+    // 8. reguły wpisywania: gwiazdki nakładają formatowanie na istniejący tekst i nie psują łamania wiersza
+    main.ed.set('x'); main.ed.end(); main.ed.typeKeys(' **a b**'); ok(main.ed.get() === 'x **a b**', 'wpisanie **…** daje pogrubienie, jest: ' + main.ed.get());
+    main.ed.set('x'); main.ed.end(); main.ed.typeKeys(' *a b*'); ok(main.ed.get() === 'x *a b*', 'wpisanie *…* daje kursywę, jest: ' + main.ed.get());
+    main.ed.set('A\\\nB'); main.ed.start(); main.ed.insertText('**'); main.ed.end(); main.ed.typeKeys('**');
+    ok(!main.ed.get().includes('\ufffc') && main.ed.get().includes('\\\n') && main.ed.get().startsWith('**A'), 'pogrubienie przez łamanie wiersza zostawia łamanie, jest: ' + JSON.stringify(main.ed.get()));
+    main.ed.set('x'); main.ed.end(); main.ed.typeKeys(' a -- b...'); ok(main.ed.get() === 'x a – b…', 'dwa myślniki dają półpauzę, trzy kropki wielokropek, jest: ' + main.ed.get());
+    // 9. szukanie w piśmie znajduje frazę także przez granicę formatowania
+    main.ed.set('z prośbą o **pilną naprawę** światła\n\ndrugi akapit'); ok(main.ed.find('o pilną naprawę') && main.ed.selection() === 'o pilną naprawę', 'szukana fraza zaznacza się mimo pogrubienia w środku, jest: ' + main.ed.selection());
+    main.ed.set(''); main.dirty = false;
+    // sprzątanie
+    await trashDoc(row({ kind: 'notatki', name: n.name })); await trashDoc(row({ kind: 'pisma', name: n2 }));
+    if (was.cur && row(was.cur)) await openMain(was.cur); if (was.bes && row(was.bes)) await openBeside(was.bes);
+    await wait(50); for (const e of errors) bad.push('błąd strony: ' + e);
+    return bad;
+  },
+};

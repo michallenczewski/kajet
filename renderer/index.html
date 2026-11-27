@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sctkfMOOJM5ey13RXNDNqLTBOOUHQcutnSkPrbiAO8c='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kajet</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"prosemirror-model":"./vendor/prosemirror/prosemirror-model.js","prosemirror-state":"./vendor/prosemirror/prosemirror-state.js","prosemirror-view":"./vendor/prosemirror/prosemirror-view.js","prosemirror-transform":"./vendor/prosemirror/prosemirror-transform.js","prosemirror-commands":"./vendor/prosemirror/prosemirror-commands.js","prosemirror-history":"./vendor/prosemirror/prosemirror-history.js","prosemirror-keymap":"./vendor/prosemirror/prosemirror-keymap.js","prosemirror-inputrules":"./vendor/prosemirror/prosemirror-inputrules.js","prosemirror-schema-list":"./vendor/prosemirror/prosemirror-schema-list.js","prosemirror-markdown":"./vendor/prosemirror/prosemirror-markdown.js","orderedmap":"./vendor/prosemirror/orderedmap.js","rope-sequence":"./vendor/prosemirror/rope-sequence.js","w3c-keyname":"./vendor/prosemirror/w3c-keyname.js","markdown-it":"./vendor/markdown-it/markdown-it.js"}}</script>
+</head>
+<body class="nonote">
+
+<header>
+  <button class="ib" id="sideBtn" aria-pressed="true" data-tip="Lista pism i notatek"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M6.5 3.5v9"/></svg></button>
+  <span id="hspace"></span>
+  <div id="doc"><button class="tx" id="docName" data-tip="Zmień nazwę"></button><input id="docIn" type="text" spellcheck="false" autocomplete="off" hidden><span id="saved"></span></div>
+  <span class="gap"></span>
+  <div class="fmt">
+    <button class="ib" data-cmd="h" data-tip="Nagłówek"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4 3.5v9M12 3.5v9M4 8h8"/></svg></button>
+    <button class="ib" data-cmd="bold" data-tip="Pogrubienie" data-key="mod+B"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 3.5h3.4a2.2 2.2 0 0 1 0 4.4H5z"/><path d="M5 7.9h4a2.3 2.3 0 0 1 0 4.6H5z"/></svg></button>
+    <button class="ib" data-cmd="italic" data-tip="Kursywa" data-key="mod+I"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M7 3.5h4.5M4.5 12.5H9M9.6 3.5l-2.7 9"/></svg></button>
+    <button class="ib" data-cmd="list" data-tip="Lista"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M6.5 4h7M6.5 8h7M6.5 12h7"/><path d="M2.8 4h.4M2.8 8h.4M2.8 12h.4" stroke-width="1.8"/></svg></button>
+    <button class="ib" data-cmd="quote" data-tip="Cytat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3.5 3.5v9" stroke-width="2"/><path d="M7 5h6.5M7 8h6.5M7 11h4"/></svg></button>
+  </div>
+  <span class="sep"></span>
+  <button class="ib" id="outBtn" data-tip="Drukuj i zapisz jako PDF"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10V2.5M5 5.5l3-3 3 3"/><path d="M3 10v3h10v-3"/></svg></button>
+  <button class="ib" id="noteBtn" aria-pressed="false" data-tip="Notatka obok"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M9.5 3.5v9"/></svg></button>
+  <button class="ib" id="setBtn" data-tip="Ustawienia"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 5.5h11M2.5 10.5h11"/><circle cx="6" cy="5.5" r="1.8" fill="var(--bg)"/><circle cx="10.5" cy="10.5" r="1.8" fill="var(--bg)"/></svg></button>
+</header>
+
+<aside>
+  <label class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/></svg>
+    <input id="q" type="search" data-tp="Szukaj we wszystkim" autocomplete="off" spellcheck="false"><kbd id="qk"></kbd></label>
+  <div id="lists">
+    <div class="sechead"><b data-t="Pisma"></b><i id="nP"></i><button class="ib" data-new="pisma" data-tip="Nowe pismo" data-key="mod+N"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg></button></div>
+    <ul class="nav" id="listP"></ul>
+    <div class="sechead"><b data-t="Notatki"></b><i id="nN"></i><button class="ib" data-new="notatki" data-tip="Nowa notatka" data-key="mod+shift+N"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg></button></div>
+    <ul class="nav" id="listN"></ul>
+  </div>
+  <button id="folder"></button>
+</aside>
+
+<main>
+  <div id="scroll" hidden><div class="sheet" id="ed"></div></div>
+  <div id="count"></div>
+  <div id="empty" hidden><span id="emptyText"></span><div id="emptyNew"><button class="tb" data-new="pisma" data-t="Nowe pismo"></button><button class="tb" data-new="notatki" data-t="Nowa notatka"></button></div><div id="emptyDir" hidden><button class="tb" id="dirBtn" data-t="Wybierz inny folder…"></button></div></div>
+</main>
+
+<section id="side">
+  <div class="card">
+    <div class="cardhead"><span id="noteName"></span>
+      <button class="ib" id="noteFull" data-tip="Otwórz w edytorze"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3h3.5v3.5M13 3 8.5 7.5"/><path d="M6.5 3H3v10h10V9.5"/></svg></button>
+      <button class="ib" id="noteClose" data-tip="Zamknij notatkę"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button>
+    </div>
+    <div id="noteScroll"><div class="sheet small" id="note"></div></div>
+  </div>
+</section>
+
+<div class="menu" id="menu" hidden></div>
+<div class="pop" id="keys" hidden></div>
+<div id="tip" role="status"></div>
+<div id="hint" role="tooltip"></div>
+
+<script src="i18n.js"></script>
+<script src="lang/en.js"></script>
+<script src="web-api.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

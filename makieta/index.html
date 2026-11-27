@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="pl" class="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kajet — makieta okna</title>
+<!-- Makieta: krój Newsreader ładowany tu z sieci tylko na potrzeby podglądu. W programie będzie dołączony jako plik (OFL). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,600&display=swap" rel="stylesheet">
+<style>
+/* Makieta Kajetu: kolory i czcionka interfejsu jak w Gapie (wygląd „A”), reakcje przycisków z rodzina/wzorzec_przyciskow.html */
+:root{
+  --bg:#f7f7f5; --text:#1a1a19; --text2:#4a4945; --muted:#8a8984; --muted2:#a3a29d;
+  --selbg:#e3e1da; --soft:#efeeea; --hover:#ecebe7; --line:#e6e5e1; --card:#ffffff; --cardline:#ecebe7;
+  --toolon:#ffffff; --ring:#1a1a19; --pill:#ffffff; --pillsh:0 1px 2px rgba(0,0,0,.08);
+  --menu:#ffffff; --menush:0 0 0 1px rgba(0,0,0,.06),0 10px 30px rgba(0,0,0,.10); --kbd:#f3f2ef;
+  --accent:#2F55D4; --mark:rgba(47,85,212,.16); --ink:#1f1f1d;
+  --scroll:rgba(0,0,0,.16); --scroll2:rgba(0,0,0,.32); color-scheme:light;
+  --serif:"Newsreader","Source Serif 4",Georgia,"Times New Roman",serif;
+}
+[data-theme=dark]{
+  --bg:#161616; --text:#e9e9e7; --text2:#c4c4c1; --muted:#8d8d89; --muted2:#6f6f6c;
+  --selbg:#2e2e2c; --soft:#222221; --hover:#242423; --line:#2a2a29; --card:#1d1d1c; --cardline:#2a2a29;
+  --toolon:#3a3a38; --ring:#e9e9e7; --pill:#363635; --pillsh:0 1px 2px rgba(0,0,0,.4);
+  --menu:#232322; --menush:0 0 0 1px rgba(255,255,255,.07),0 12px 36px rgba(0,0,0,.5); --kbd:#2e2e2d;
+  --accent:#7d9bff; --mark:rgba(125,155,255,.24); --ink:#e4e4e1;
+  --scroll:rgba(255,255,255,.16); --scroll2:rgba(255,255,255,.3); color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:52px minmax(0,1fr);height:100vh;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:6px}
+svg{display:block}
+::-webkit-scrollbar{width:10px;height:10px;background:transparent}
+::-webkit-scrollbar-thumb{background:var(--scroll);border-radius:10px;border:3px solid transparent;background-clip:padding-box;min-height:32px}
+::-webkit-scrollbar-thumb:hover{background:var(--scroll2);background-clip:padding-box;border-width:2px}
+
+/* ===== KOPIUJ: CSS — z rodzina/wzorzec_przyciskow.html, dosłownie ===== */
+:root { --spring: cubic-bezier(.34, 1.56, .64, 1); }
+.ib { position: relative; width: 30px; height: 28px; border: 0; border-radius: 7px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center; background: transparent;
+  color: var(--text2); cursor: pointer; transition: background-color .15s, color .15s; }
+.ib:hover { background: var(--hover); color: var(--text); }
+.ib > svg { width: 15px; height: 15px; display: block; transition: transform .35s var(--spring); }
+.ib:hover > svg { transform: translateY(-1px); }
+.ib.wcis > svg { transform: scale(.84); transition: transform .09s ease-out; }
+.tx { height: 30px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font: inherit; cursor: pointer;
+  transition: background-color .15s, color .15s, opacity .15s, transform .35s var(--spring); }
+.tx:hover { background: var(--hover); }
+.tx.wcis { transform: scale(.97); transition: transform .09s ease-out; }
+.tx.tak { animation: tak .55s ease-out; }
+.ib.tak { animation: tak .55s ease-out; }
+@keyframes tak { 0% { background: var(--hover); } 100% { background: transparent; } }
+.ib.tak > svg > * { transform-box: fill-box; transform-origin: center; animation: wskocz .5s var(--spring) both; }
+.ib.tak > svg > :nth-child(2) { animation-delay: .03s; } .ib.tak > svg > :nth-child(3) { animation-delay: .06s; }
+.ib.tak > svg > :nth-child(4) { animation-delay: .09s; }
+@keyframes wskocz { from { transform: translate(-2px, 1.5px) rotate(-10deg) scale(.6); } }
+.ib.nie { animation: nie .38s ease-out; }
+@keyframes nie { 20% { transform: translateX(-3px); } 45% { transform: translateX(3px); } 70% { transform: translateX(-2px); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+/* ===== KOPIUJ: CSS — koniec ===== */
+.ib{flex:none;color:var(--muted)}
+.ib[aria-pressed=true]{background:var(--soft);color:var(--text)}
+
+/* podpowiedź (WYTYCZNE_INTERAKCJE, punkt 6) */
+#hint { position: fixed; z-index: 95; display: flex; gap: 7px; align-items: center; left: -999px;
+  background: var(--text); color: var(--bg); font-size: 11.5px; line-height: 1; padding: 5px 8px; border-radius: 6px;
+  opacity: 0; transform: translateY(-2px); transition: opacity .12s, transform .2s var(--spring);
+  pointer-events: none; white-space: nowrap; }
+#hint.on { opacity: .94; transform: none; }
+#hint kbd { font: inherit; font-size: 10.5px; opacity: .6; }
+
+/* --- pasek górny --- */
+header{grid-column:1/4;display:flex;align-items:center;gap:6px;padding:0 12px;min-width:0}
+.mac header{padding-left:84px}
+.win header{padding-right:150px}
+.lights{position:fixed;left:18px;top:20px;display:flex;gap:8px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.winbtns{position:fixed;right:0;top:0;display:flex;height:40px}
+.winbtns span{width:46px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.winbtns svg{width:10px;height:10px}
+.win .lights,.mac .winbtns{display:none}
+#hspace{flex:none;width:calc(248px - 126px)}
+.win #hspace{width:calc(248px - 54px)}
+body.noside #hspace{display:none}
+#doc{display:flex;align-items:baseline;gap:8px;white-space:nowrap;min-width:0;margin:0 6px}
+#docName{font-weight:500;overflow:hidden;text-overflow:ellipsis}
+#saved{color:var(--muted2);font-size:12px}
+.gap{flex:1 1 0;min-width:8px}
+.sep{width:1px;height:16px;background:var(--line);margin:0 6px;flex:none}
+.fmt{display:flex;gap:2px}
+
+/* --- lista po lewej --- */
+aside{grid-row:2;grid-column:1;width:248px;padding:1px 10px 12px 12px;display:flex;flex-direction:column;min-height:0}
+body.noside aside{display:none}
+.search{display:flex;align-items:center;gap:8px;height:30px;padding:0 6px 0 10px;border-radius:8px;background:var(--soft);color:var(--muted);flex:none}
+.search:focus-within{box-shadow:0 0 0 1px var(--line)}
+.search svg{width:15px;height:15px;flex:none}
+.search input{flex:1;min-width:0;border:0;background:transparent;outline:0;font:inherit;color:var(--text);padding:0}
+.search input::placeholder{color:var(--muted)}
+.search kbd{font:inherit;font-size:11px;color:var(--muted2)}
+#lists{flex:1;min-height:0;overflow:auto;margin:0 -6px 0 0;padding-right:6px}
+.sechead{display:flex;align-items:center;padding:14px 0 4px 10px;color:var(--muted);font-size:11.5px}
+.sechead b{font-weight:400}
+.sechead i{font-style:normal;color:var(--muted2);margin-left:6px}
+.sechead .ib{margin-left:auto;width:26px;height:24px}
+.nav{list-style:none;margin:0;padding:0}
+.nav li{position:relative;padding:6px 34px 6px 10px;border-radius:7px;color:var(--text2);cursor:pointer;
+  transition:background-color .15s,color .15s,transform .35s var(--spring)}
+.nav li.wcis{transform:scale(.97);transition:transform .09s ease-out}
+.nav li:hover{background:var(--hover);color:var(--text)}
+.nav li.sel{background:var(--selbg);color:var(--text)}
+.nav li .t{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav li .m{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.nav li mark{background:var(--mark);color:inherit;border-radius:2px}
+.nav li .ib{position:absolute;right:4px;top:50%;margin-top:-12px;width:26px;height:24px;opacity:0}
+.nav li:hover .ib,.nav li .ib:focus-visible{opacity:1}
+.nav li.side .ib{opacity:1;color:var(--accent)}
+.nav li.side .ib .fill{fill:currentColor;fill-opacity:.22}
+#none{padding:18px 10px;color:var(--muted)}
+#folder{flex:none;padding:10px 10px 0;font-size:11.5px;color:var(--muted2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* --- edytor --- */
+main{grid-row:2;grid-column:2;min-width:0;min-height:0;position:relative;display:flex;flex-direction:column;margin-top:1px}
+#scroll{flex:1;min-height:0;overflow:auto}
+.sheet{font-family:var(--serif);font-size:19px;line-height:1.6;color:var(--ink);font-optical-sizing:auto;
+  max-width:calc(52ch + 112px);margin:0 auto;padding:36px 56px 140px;outline:0;caret-color:var(--accent);
+  font-variant-numeric:oldstyle-nums;hanging-punctuation:first;text-wrap:pretty}
+.sheet ::selection{background:var(--mark)}
+.sheet p{margin:0 0 .8em}
+.sheet h1{font-size:1.75em;line-height:1.2;font-weight:500;letter-spacing:-.012em;margin:0 0 .7em;text-wrap:balance}
+.sheet h2{font-size:1.22em;line-height:1.3;font-weight:600;margin:1.5em 0 .45em}
+.sheet strong{font-weight:600}
+.sheet ul{margin:0 0 .8em;padding-left:1.15em}
+.sheet li{margin:.12em 0;padding-left:.15em}
+.sheet li::marker{color:var(--muted)}
+.sheet blockquote{margin:1.1em 0;padding:0 0 0 1em;border-left:2px solid var(--line);color:var(--text2);font-style:italic}
+.sheet blockquote p{margin:0}
+.sheet .mk{display:none;color:var(--muted2);font-weight:400;font-style:normal;font-size:.82em;letter-spacing:0;
+  font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+/* znaczniki „wyciszone”: widać # ** - >, ale szare i mniejsze */
+body.marks .sheet .mk{display:inline}
+body.marks .sheet ul{list-style:none;padding-left:0}
+#count{position:absolute;left:16px;bottom:12px;font-size:11.5px;color:var(--muted2);background:var(--bg);padding:3px 6px;border-radius:6px;pointer-events:none}
+
+/* --- notatka obok --- */
+#side{grid-row:2;grid-column:3;width:372px;padding:1px 12px 12px 1px;min-height:0;display:flex}
+body.nonote #side{display:none}
+.card{flex:1;min-width:0;display:flex;flex-direction:column;border-radius:12px;background:var(--card);box-shadow:0 0 0 1px var(--cardline)}
+.cardhead{display:flex;align-items:center;gap:2px;height:42px;padding:0 7px 0 16px;flex:none}
+.cardhead span{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:auto}
+#noteScroll{flex:1;min-height:0;overflow:auto}
+.sheet.small{font-size:16.5px;line-height:1.55;max-width:none;padding:6px 20px 40px 16px}
+.sheet.small h1{font-size:1.35em;margin-bottom:.6em}
+.sheet.small h2{font-size:1.08em;margin-top:1.2em}
+
+/* --- menu spod górnego paska --- */
+.menu{position:fixed;z-index:60;min-width:232px;max-height:calc(100vh - 90px);overflow:auto;padding:5px;border-radius:10px;background:var(--menu);box-shadow:var(--menush)}
+.menu button{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 10px 0 6px;border-radius:6px;text-align:left;white-space:nowrap;
+  transition:background-color .15s,color .15s,opacity .15s,transform .35s var(--spring)}
+.menu button.wcis{transform:scale(.97);transition:transform .09s ease-out}
+.menu button:hover{background:var(--hover)}
+.menu button::before{content:"";width:14px;flex:none;text-align:center;font-size:12px}
+.menu button.on::before{content:"✓"}
+.menu button kbd{margin-left:auto;padding-left:18px;font:inherit;font-size:11.5px;color:var(--muted)}
+.menu hr{border:0;height:1px;background:var(--line);margin:5px 6px}
+.menu .ver{padding:6px 10px 2px 28px;font-size:11.5px;color:var(--muted2)}
+
+/* --- sterowanie makietą (nie jest częścią programu) --- */
+#mk{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:80;display:flex;align-items:center;gap:10px;padding:5px 6px 5px 12px;border-radius:11px;
+  background:var(--menu);box-shadow:var(--menush);font-size:12px;color:var(--muted);white-space:nowrap}
+#mk .grp{display:flex;gap:2px;padding:2px;border-radius:8px;background:var(--soft)}
+#mk .grp button{height:22px;padding:0 9px;border-radius:6px;color:var(--muted);transition:color .15s}
+#mk .grp button.on{background:var(--pill);box-shadow:var(--pillsh);color:var(--text)}
+@media (max-width:900px){#mk .lab{display:none}}
+</style>
+</head>
+<body>
+
+<div class="lights"><i></i><i></i><i></i></div>
+<div class="winbtns">
+  <span><svg viewBox="0 0 10 10" fill="none" stroke="currentColor"><path d="M0 5.5h10"/></svg></span>
+  <span><svg viewBox="0 0 10 10" fill="none" stroke="currentColor"><rect x=".5" y=".5" width="9" height="9"/></svg></span>
+  <span><svg viewBox="0 0 10 10" fill="none" stroke="currentColor"><path d="M0 0l10 10M10 0 0 10"/></svg></span>
+</div>
+
+<header>
+  <button class="ib" id="sideBtn" aria-pressed="true" data-tip="Lista pism i notatek"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M6.5 3.5v9"/></svg></button>
+  <span id="hspace"></span>
+  <div id="doc"><span id="docName"></span><span id="saved">Zapisano</span></div>
+  <span class="gap"></span>
+  <div class="fmt">
+    <button class="ib" data-cmd="h" data-tip="Nagłówek"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4 3.5v9M12 3.5v9M4 8h8"/></svg></button>
+    <button class="ib" data-cmd="bold" data-tip="Pogrubienie ({mod}B)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 3.5h3.4a2.2 2.2 0 0 1 0 4.4H5z"/><path d="M5 7.9h4a2.3 2.3 0 0 1 0 4.6H5z"/></svg></button>
+    <button class="ib" data-cmd="italic" data-tip="Kursywa ({mod}I)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M7 3.5h4.5M4.5 12.5H9M9.6 3.5l-2.7 9"/></svg></button>
+    <button class="ib" data-cmd="list" data-tip="Lista"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M6.5 4h7M6.5 8h7M6.5 12h7"/><path d="M2.8 4h.4M2.8 8h.4M2.8 12h.4" stroke-width="1.8"/></svg></button>
+    <button class="ib" data-cmd="quote" data-tip="Cytat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3.5 3.5v9" stroke-width="2"/><path d="M7 5h6.5M7 8h6.5M7 11h4"/></svg></button>
+  </div>
+  <span class="sep"></span>
+  <button class="ib" id="outBtn" data-tip="Drukuj i zapisz jako PDF"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10V2.5M5 5.5l3-3 3 3"/><path d="M3 10v3h10v-3"/></svg></button>
+  <button class="ib" id="noteBtn" aria-pressed="true" data-tip="Notatka obok"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M9.5 3.5v9"/></svg></button>
+  <button class="ib" id="setBtn" data-tip="Ustawienia"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 5.5h11M2.5 10.5h11"/><circle cx="6" cy="5.5" r="1.8" fill="var(--bg)"/><circle cx="10.5" cy="10.5" r="1.8" fill="var(--bg)"/></svg></button>
+</header>
+
+<aside>
+  <label class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/></svg>
+    <input id="q" type="search" placeholder="Szukaj we wszystkim" autocomplete="off" spellcheck="false"><kbd id="qk"></kbd></label>
+  <div id="lists">
+    <div class="sechead"><b>Pisma</b><i id="nP"></i><button class="ib" data-new="pismo" data-tip="Nowe pismo ({mod}N)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg></button></div>
+    <ul class="nav" id="listP"></ul>
+    <div class="sechead"><b>Notatki</b><i id="nN"></i><button class="ib" data-new="notatka" data-tip="Nowa notatka ({mod}{shift}N)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg></button></div>
+    <ul class="nav" id="listN"></ul>
+    <div id="none" hidden>Nic nie znaleziono.</div>
+  </div>
+  <div id="folder"></div>
+</aside>
+
+<main>
+  <div id="scroll"><div class="sheet" id="ed" contenteditable="true" spellcheck="false"></div></div>
+  <div id="count"></div>
+</main>
+
+<section id="side">
+  <div class="card">
+    <div class="cardhead"><span id="noteName"></span>
+      <button class="ib" id="noteFull" data-tip="Otwórz w edytorze"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3h3.5v3.5M13 3 8.5 7.5"/><path d="M6.5 3H3v10h10V9.5"/></svg></button>
+      <button class="ib" id="noteClose" data-tip="Zamknij notatkę"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button>
+    </div>
+    <div id="noteScroll"><div class="sheet small" id="note" contenteditable="true" spellcheck="false"></div></div>
+  </div>
+</section>
+
+<div class="menu" id="setMenu" hidden>
+  <button data-theme-set="light">Jasny motyw</button>
+  <button data-theme-set="dark">Ciemny motyw</button>
+  <button data-theme-set="auto" class="on">Motyw jak w systemie</button>
+  <hr>
+  <button>Skróty klawiszowe<kbd>?</kbd></button>
+  <hr>
+  <button id="marksItem">Pokazuj znaczniki formatowania</button>
+  <button>Zmień folder z pismami…</button>
+  <hr>
+  <div class="ver">Kajet 0.1.0</div>
+  <button>Sprawdź aktualizacje</button>
+</div>
+
+<div class="menu" id="outMenu" hidden>
+  <button>Drukuj…<kbd data-k="{mod}P"></kbd></button>
+  <button>Zapisz jako PDF…</button>
+  <button>Zapisz jako Word (DOCX)…</button>
+</div>
+
+<div id="mk"><span class="lab">Makieta</span>
+  <div class="grp" id="mkTheme"><button data-v="light" class="on">Jasny</button><button data-v="dark">Ciemny</button></div>
+  <div class="grp" id="mkOs"><button data-v="mac" class="on">Mac</button><button data-v="win">Windows</button></div>
+  <div class="grp" id="mkMarks"><button data-v="0" class="on">Znaczniki ukryte</button><button data-v="1">wyciszone</button></div>
+</div>
+
+<div id="hint" role="tooltip"></div>
+
+<script>
+/* ===== KOPIUJ: JS — z rodzina/wzorzec_przyciskow.html (selektor rozszerzony o przyciski z tekstem, wiersze listy i menu) ===== */
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest && e.target.closest('.ib, .tx, .menu button, .nav li'); if (!b || e.button) return;
+  const inner = e.target.closest('.ib'); const el = inner || b;
+  el.classList.add('wcis'); const t0 = performance.now();
+  const up = () => { removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    setTimeout(() => el.classList.remove('wcis'), Math.max(0, 90 - (performance.now() - t0))); };
+  addEventListener('pointerup', up); addEventListener('pointercancel', up);
+});
+function zagraj(przycisk, klasa) {
+  przycisk.classList.remove('tak', 'nie', 'wlacz', 'wylacz'); void przycisk.offsetWidth; przycisk.classList.add(klasa);
+}
+/* ===== KOPIUJ: JS — koniec ===== */
+
+// fokus po kliknięciu myszą (wytyczne-uklad-i-przyciski, punkt 5)
+document.addEventListener('click', e => {
+  if (e.detail === 0) return;
+  const b = e.target.closest && e.target.closest('button');
+  if (b && document.activeElement === b) b.blur();
+}, true);
+
+// podpowiedź (WYTYCZNE_INTERAKCJE, punkt 6)
+let hintT = 0, hintEl = null, hintLast = 0;
+function hintShow(el) {
+  const h = document.getElementById('hint'), t = tip(el.dataset.tip || ''); if (!t) return;
+  const m = t.match(/^(.*?)\s*\(([^)]+)\)$/);
+  h.innerHTML = ''; const n = document.createElement('span'); n.textContent = m ? m[1] : t; h.appendChild(n);
+  if (m) { const k = document.createElement('kbd'); k.textContent = m[2]; h.appendChild(k); }
+  h.classList.add('on'); const r = el.getBoundingClientRect(), w = h.offsetWidth, hh = h.offsetHeight;
+  const below = r.bottom + 8 + hh < innerHeight;
+  h.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px';
+  h.style.top = (below ? r.bottom + 6 : r.top - hh - 6) + 'px';
+}
+function hintHide() { clearTimeout(hintT); if (hintEl) hintLast = Date.now(); hintEl = null; document.getElementById('hint').classList.remove('on'); }
+document.addEventListener('pointerover', e => {
+  const el = e.target.closest && e.target.closest('.ib'); if (!el || el === hintEl) return;
+  hintHide(); hintEl = el;
+  hintT = setTimeout(() => { if (hintEl === el) hintShow(el); }, Date.now() - hintLast < 400 ? 0 : 1500);
+});
+document.addEventListener('pointerout', e => { const el = e.target.closest && e.target.closest('.ib'); if (el && el === hintEl && !el.contains(e.relatedTarget)) hintHide(); });
+addEventListener('pointerdown', hintHide, true); addEventListener('wheel', hintHide, { passive: true });
+
+// ---------- tylko makieta ----------
+const $ = s => document.querySelector(s), root = document.documentElement;
+const isMac = () => root.classList.contains('mac');
+const tip = t => t.replace('{mod}', isMac() ? '⌘' : 'Ctrl+').replace('{shift}', isMac() ? '⇧' : 'Shift+');
+const mk = s => `<span class="mk">${s}</span>`;
+const B = s => `<strong>${mk('**')}${s}${mk('**')}</strong>`, I = s => `<em>${mk('*')}${s}${mk('*')}</em>`;
+const H1 = s => `<h1>${mk('# ')}${s}</h1>`, H2 = s => `<h2>${mk('## ')}${s}</h2>`, P = s => `<p>${s}</p>`;
+const UL = a => `<ul>${a.map(s => `<li>${mk('–&nbsp;')}${s}</li>`).join('')}</ul>`, Q = s => `<blockquote><p>${mk('&gt; ')}${s}</p></blockquote>`;
+
+const docs = [
+ { id:'p1', kind:'pismo', title:'Wniosek o naprawę oświetlenia', meta:'dzisiaj', html:
+   H1('Wniosek o naprawę oświetlenia w&nbsp;klatce B') +
+   P('Warszawa, 27 listopada 2026') +
+   P('Zarząd Wspólnoty Mieszkaniowej „Zielna 14”<br>ul. Zielna 14, 00-108 Warszawa') +
+   P('Szanowni Państwo,') +
+   P(`zwracam się z prośbą o ${B('pilną naprawę oświetlenia')} na klatce schodowej B. Od trzech tygodni na półpiętrach między drugim a czwartym piętrem nie działa żadna lampa, a wieczorem schody są zupełnie ciemne. Mieszka tu kilkoro starszych osób, dla których to realne zagrożenie.`) +
+   H2('Co nie działa') +
+   UL(['lampy na półpiętrach 2–3 i 3–4,', 'czujnik ruchu przy wejściu od podwórza,', 'wyłącznik przy windzie na parterze.']) +
+   P('Sprawę zgłaszałam telefonicznie 6 i 14 listopada. Za każdym razem usłyszałam, że elektryk „przyjdzie w tym tygodniu”.') +
+   Q('Zarząd zapewnia sprawne działanie oświetlenia części wspólnych i usuwa awarie niezwłocznie po zgłoszeniu. — regulamin wspólnoty, § 7') +
+   P(`Proszę o naprawę do ${I('12 grudnia')} oraz o informację, którego dnia elektryk będzie w budynku.`) +
+   P('Z poważaniem<br>Anna Nowak, m. 23') },
+ { id:'p2', kind:'pismo', title:'Odwołanie od rozliczenia wody', meta:'18 lis', html:
+   H1('Odwołanie od rozliczenia wody za I półrocze') + P('Szanowni Państwo,') +
+   P(`nie zgadzam się z rozliczeniem z 3 listopada. Wykazane zużycie ${B('41 m³')} jest ponad dwukrotnie wyższe niż odczyt z mojego wodomierza.`) +
+   P('Proszę o ponowny odczyt w mojej obecności i korektę rozliczenia.') },
+ { id:'p3', kind:'pismo', title:'Zgoda na montaż markizy', meta:'2 lis', html:
+   H1('Prośba o zgodę na montaż markizy') + P('Szanowni Państwo,') +
+   P('proszę o zgodę na montaż markizy nad balkonem mieszkania nr 23, w kolorze zgodnym z elewacją.') },
+ { id:'n1', kind:'notatka', title:'Zarząd — kontakty i terminy', meta:'p. Wójcik, tel. 22 555 01 43', html:
+   H1('Zarząd — kontakty i terminy') +
+   P(`${B('Administrator:')} p. Wójcik, tel. 22 555 01 43, biuro czynne wt. i czw. 16–18.`) +
+   H2('Zgłoszenia w sprawie światła') +
+   UL(['6 XI — telefon do administracji, obiecany elektryk', '14 XI — drugi telefon, to samo', '21 XI — rozmowa z sąsiadką spod 19, też zgłaszała']) +
+   H2('Do zacytowania') +
+   P('Regulamin wspólnoty, § 7: zarząd usuwa awarie oświetlenia części wspólnych niezwłocznie po zgłoszeniu.') +
+   H2('Terminy') +
+   P(`Zebranie wspólnoty: ${B('15 stycznia')}, godz. 18, świetlica.`) },
+ { id:'n2', kind:'notatka', title:'Formularz ZAP-3 — co wpisać', meta:'Numer rachunku, urząd skarbowy…', html:
+   H1('Formularz ZAP-3 — co wpisać') + UL(['część B: dane jak w dowodzie', 'część C: nowy numer rachunku', 'podpis na ostatniej stronie']) },
+ { id:'n3', kind:'notatka', title:'Sernik babci Hani', meta:'1 kg twarogu, 6 jajek…', html:
+   H1('Sernik babci Hani') + UL(['1 kg twarogu, trzy razy mielonego', '6 jajek', '1 szklanka cukru', 'skórka z jednej cytryny']) +
+   P(`Piec ${B('60 minut w 170°')}, studzić w uchylonym piekarniku.`) },
+ { id:'n4', kind:'notatka', title:'Sprawy na zebranie', meta:'Światło, domofon, rowery', html:
+   H1('Sprawy na zebranie') + UL(['światło na klatce B', 'domofon — wymiana kaset', 'stojaki na rowery od podwórza']) },
+];
+let cur = 'p1', beside = 'n1';
+const byId = id => docs.find(d => d.id === id);
+const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const plain = h => { const d = document.createElement('div'); d.innerHTML = h; d.querySelectorAll('.mk').forEach(n => n.remove()); return d.textContent; };
+const sideIcon = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path class="fill" d="M9.5 3.5h2.5a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H9.5z"/></svg>';
+
+function hl(text, q) {
+  if (!q) return esc(text); const i = text.toLowerCase().indexOf(q); if (i < 0) return esc(text);
+  return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length));
+}
+function renderLists() {
+  const q = $('#q').value.trim().toLowerCase(); let shown = 0;
+  for (const [kind, ul, n] of [['pismo', '#listP', '#nP'], ['notatka', '#listN', '#nN']]) {
+    const all = docs.filter(d => d.kind === kind); $(n).textContent = all.length;
+    $(ul).innerHTML = all.map(d => {
+      const body = plain(d.html); let meta = d.meta;
+      if (q) { const inT = d.title.toLowerCase().includes(q), i = body.toLowerCase().indexOf(q);
+        if (!inT && i < 0) return ''; if (i >= 0) meta = (i > 18 ? '…' : '') + body.slice(Math.max(0, i - 18), i + 40); }
+      shown++;
+      return `<li data-id="${d.id}" class="${d.id === cur ? 'sel' : ''} ${d.id === beside ? 'side' : ''}"><span class="t">${hl(d.title, q)}</span><span class="m">${hl(meta, q)}</span>` +
+        `<button class="ib" data-beside="${d.id}" data-tip="Otwórz obok">${sideIcon}</button></li>`;
+    }).join('');
+  }
+  $('#none').hidden = shown > 0;
+}
+function save() { byId(cur).html = $('#ed').innerHTML; if (beside) byId(beside).html = $('#note').innerHTML; }
+function show() {
+  const d = byId(cur); $('#ed').innerHTML = d.html; $('#docName').textContent = d.title; $('#scroll').scrollTop = 0;
+  document.body.classList.toggle('nonote', !beside); $('#noteBtn').setAttribute('aria-pressed', !!beside);
+  if (beside) { const n = byId(beside); $('#note').innerHTML = n.html; $('#noteName').textContent = n.title; }
+  renderLists(); count();
+}
+function count() {
+  const w = (plain($('#ed').innerHTML).match(/[\p{L}\p{N}]+/gu) || []).length, s = Math.max(1, Math.ceil(w / 380));
+  $('#count').textContent = `${w} ${w === 1 ? 'słowo' : (w % 10 >= 2 && w % 10 <= 4 && (w % 100 < 12 || w % 100 > 14)) ? 'słowa' : 'słów'} · ${s} ${s === 1 ? 'strona' : 'strony'} A4`;
+}
+$('#ed').addEventListener('input', () => { count(); $('#saved').textContent = 'Zapisuję…'; clearTimeout(window._sv); window._sv = setTimeout(() => $('#saved').textContent = 'Zapisano', 700); });
+
+$('#lists').addEventListener('click', e => {
+  const nb = e.target.closest('[data-new]'); if (nb) { zagraj(nb, 'tak'); return; }
+  const sb = e.target.closest('[data-beside]'), li = e.target.closest('li[data-id]'); if (!li) return; save();
+  if (sb) { const id = sb.dataset.beside; if (id === cur) { zagraj(sb, 'nie'); return; } beside = beside === id ? null : id; }
+  else { cur = li.dataset.id; if (beside === cur) beside = null; }
+  show();
+});
+$('#q').addEventListener('input', renderLists);
+$('#noteClose').onclick = () => { save(); beside = null; show(); };
+$('#noteFull').onclick = () => { save(); cur = beside; beside = null; show(); };
+let lastBeside = 'n1';
+$('#noteBtn').onclick = () => { save(); if (beside) { lastBeside = beside; beside = null; } else beside = lastBeside !== cur ? lastBeside : 'n1'; show(); };
+$('#sideBtn').onclick = e => { const off = document.body.classList.toggle('noside'); e.currentTarget.setAttribute('aria-pressed', !off); };
+
+// formatowanie — w makiecie tylko dla wrażenia; przycisk nie zabiera kursora z tekstu
+document.querySelectorAll('.fmt .ib').forEach(b => {
+  b.addEventListener('mousedown', e => e.preventDefault());
+  b.onclick = () => { const c = b.dataset.cmd;
+    if (c === 'bold' || c === 'italic') document.execCommand(c);
+    else if (c === 'h') document.execCommand('formatBlock', false, 'h2');
+    else if (c === 'quote') document.execCommand('formatBlock', false, 'blockquote');
+    else document.execCommand('insertUnorderedList');
+    zagraj(b, 'tak'); };
+});
+
+// menu spod górnego paska: górna krawędź = góra obszaru roboczego + 12 px (wytyczne-uklad-i-przyciski, punkt 2)
+const POP_GAP = 12;
+function openPop(pop, anchor) {
+  const was = !pop.hidden; closePops(); if (was) return;
+  pop.hidden = false; const r = anchor.getBoundingClientRect(), w = pop.offsetWidth;
+  pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
+  pop.style.top = document.querySelector('main').getBoundingClientRect().top + POP_GAP + 'px';
+}
+function closePops() { document.querySelectorAll('.menu').forEach(m => m.hidden = true); }
+$('#setBtn').onclick = e => { e.stopPropagation(); openPop($('#setMenu'), e.currentTarget); };
+$('#outBtn').onclick = e => { e.stopPropagation(); openPop($('#outMenu'), e.currentTarget); };
+document.addEventListener('click', e => { if (!e.target.closest('.menu')) closePops(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') closePops(); });
+
+// motyw, system, znaczniki
+function setTheme(v) {
+  const dark = v === 'dark' || (v === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  root.dataset.theme = dark ? 'dark' : '';
+  document.querySelectorAll('[data-theme-set]').forEach(b => b.classList.toggle('on', b.dataset.themeSet === v));
+  document.querySelectorAll('#mkTheme button').forEach(b => b.classList.toggle('on', b.dataset.v === (dark ? 'dark' : 'light')));
+}
+function setOs(v) {
+  root.classList.toggle('mac', v === 'mac'); root.classList.toggle('win', v === 'win');
+  document.querySelectorAll('#mkOs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('#qk').textContent = tip('{mod}F'); document.querySelectorAll('[data-k]').forEach(k => k.textContent = tip(k.dataset.k));
+  $('#folder').textContent = v === 'mac' ? '~/Dokumenty/Kajet' : 'C:\\Users\\Michał\\Dokumenty\\Kajet';
+}
+function setMarks(on) {
+  document.body.classList.toggle('marks', on); $('#marksItem').classList.toggle('on', on);
+  document.querySelectorAll('#mkMarks button').forEach(b => b.classList.toggle('on', (b.dataset.v === '1') === on));
+}
+document.querySelectorAll('[data-theme-set]').forEach(b => b.onclick = () => setTheme(b.dataset.themeSet));
+$('#mkTheme').onclick = e => { const b = e.target.closest('button'); if (b) setTheme(b.dataset.v); };
+$('#mkOs').onclick = e => { const b = e.target.closest('button'); if (b) setOs(b.dataset.v); };
+$('#mkMarks').onclick = e => { const b = e.target.closest('button'); if (b) setMarks(b.dataset.v === '1'); };
+$('#marksItem').onclick = () => setMarks(!document.body.classList.contains('marks'));
+
+const u = new URLSearchParams(location.search);
+setTheme(u.get('motyw') || 'light'); setOs(u.get('os') || 'mac'); setMarks(u.get('znaczniki') === '1'); show();
+</script>
+</body>
+</html>
