@@ -266,23 +266,11 @@ export function createEditor(mount, opts = {}) {
     attributes: { spellcheck: 'false' },
     editable: () => !locked,
     dispatchTransaction(tr) {
-      view.updateState(view.state.apply(tr)); placeCaret();
+      view.updateState(view.state.apply(tr));
       if (tr.docChanged && !quiet && opts.onChange) opts.onChange();
       if (opts.onState) opts.onState();
     },
   });
-  // Własny kursor: grubszy niż systemowy, w kolorze akcentu, miga jak w logo. Systemowy jest ukryty (caret-color: transparent).
-  const caret = document.createElement('div'); caret.className = 'caret'; mount.appendChild(caret);
-  function placeCaret() {
-    const sel = view.state.selection;
-    if (!sel.empty || !view.hasFocus() || locked) { caret.style.display = 'none'; return; }
-    let c; try { c = view.coordsAtPos(sel.head, 1); } catch (e) { caret.style.display = 'none'; return; }
-    const r = mount.getBoundingClientRect();
-    caret.style.display = 'block'; caret.style.left = (c.left - r.left - 1) + 'px'; caret.style.top = (c.top - r.top) + 'px'; caret.style.height = (c.bottom - c.top) + 'px';
-    caret.classList.remove('blink'); void caret.offsetWidth; caret.classList.add('blink');   // po każdym ruchu kursor jest najpierw pełny, miga dopiero w spoczynku
-  }
-  view.dom.addEventListener('focus', placeCaret); view.dom.addEventListener('blur', placeCaret);
-  new ResizeObserver(placeCaret).observe(mount);
   const run = c => { const ok = c(view.state, view.dispatch, view); view.focus(); return ok; };
   const inside = () => { const { $from } = view.state.selection; let list = false, quote = false, listDepth = 0;
     for (let d = $from.depth; d > 0; d--) { const t = $from.node(d).type; if ((t === N.bullet_list || t === N.ordered_list) && !listDepth) { list = t; listDepth = d; } if (t === N.blockquote) quote = true; }
@@ -291,7 +279,7 @@ export function createEditor(mount, opts = {}) {
   return {
     view,
     // nowa treść = nowy stan: historia cofania zaczyna się od zera (cofnięcie nie przenosi treści między plikami)
-    set(text) { quiet = true; view.updateState(fresh(text)); quiet = false; placeCaret(); if (opts.onState) opts.onState(); },
+    set(text) { quiet = true; view.updateState(fresh(text)); quiet = false; if (opts.onState) opts.onState(); },
     get: () => serialize(view.state.doc),
     text: () => view.state.doc.textBetween(0, view.state.doc.content.size, '\n', ' '),
     focus: () => view.focus(),
@@ -342,7 +330,7 @@ export function createEditor(mount, opts = {}) {
       return c.innerHTML; },
     insertText(t) { view.dispatch(view.state.tr.insertText(t)); },
     // na czas wczytywania innego pliku edytor nie przyjmuje pisania (znaki nie trafiają do nie tego pisma)
-    lock(v) { locked = !!v; view.setProps({ editable: () => !locked }); placeCaret(); },
+    lock(v) { locked = !!v; view.setProps({ editable: () => !locked }); },
     // pisanie znak po znaku tak, jak z klawiatury — z regułami wpisywania (do sprawdzianów)
     typeKeys(t) { for (const ch of t) { const { from, to } = view.state.selection; if (!view.someProp('handleTextInput', f => f(view, from, to, ch))) view.dispatch(view.state.tr.insertText(ch)); } },
     start() { view.dispatch(view.state.tr.setSelection(TextSelection.atStart(view.state.doc))); },

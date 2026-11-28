@@ -703,8 +703,8 @@ window.kajetTest = {
     ok(chunks.length >= 2 && chunks.every(c => c.children.length === 2) && ph.querySelectorAll('.cols.chunk p').length === 80 && !chunks[0].classList.contains('colnext') && chunks[1].classList.contains('colnext'), 'długie przelewające się kolumny dzielą się na kartce na porcje po stronie, bez gubienia akapitów');
     ok(ph.textContent.indexOf('Punkt 80.') > ph.textContent.indexOf('Punkt 79.') && ph.textContent.indexOf('koniec') > ph.textContent.indexOf('Punkt 80.'), 'kolejność tekstu na kartce zostaje');
     ok(countPages(paperHtml()) === chunks.length, 'każda porcja kolumn zajmuje jedną stronę, stron: ' + countPages(paperHtml()) + ', porcji: ' + chunks.length);
-    // 10e. własny kursor edytora: grubszy, w kolorze akcentu (systemowy jest ukryty)
-    ok($('#ed .caret') && getComputedStyle($('#ed .caret')).width === '2px' && getComputedStyle($('#ed .ProseMirror')).caretColor.replace(/\s/g, '') === 'rgba(0,0,0,0)', 'edytor ma własny kursor o grubości 2 px');
+    // 10e. kursor edytora: systemowy, w kolorze akcentu
+    ok(!$('#ed .caret') && getComputedStyle($('#ed .ProseMirror')).caretColor === getComputedStyle($('#setBtn')).getPropertyValue('--accent').trim().replace(/^#2F55D4$/i, 'rgb(47, 85, 212)').replace(/^#7d9bff$/i, 'rgb(125, 155, 255)'), 'kursor edytora jest systemowy i ma kolor akcentu');
     // 10c. w podglądzie wydruku nowe pismo wychodzi z podglądu
     main.ed.set('a'); setPreview(true); const tmp = await newDoc('pisma', 'Sprawdzian z podglądu'); ok(!document.body.classList.contains('preview'), 'nowe pismo zamyka podgląd wydruku'); await trashDoc(row(tmp)); await openMain(row({ kind: 'pisma', name: n2 }));
     // 10d. przeciągnięty plik tekstowy staje się nowym pismem albo notatką
