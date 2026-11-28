@@ -43,7 +43,7 @@ Rozszerzenia (i tylko te — patrz sygnał 4):
 
 Inny program pokaże te znaczniki jako zwykły tekst. Zapis ma jedną postać kanoniczną (puste wiersze wokół `+++` i `:::`), do której Kajet sprowadza plik przy pierwszej edycji.
 
-- Kursor edytora jest własny (element `.caret` pozycjonowany z `coordsAtPos`): 3 px, w kolorze akcentu, miga jak kursor w logo; systemowy jest ukryty.
+- Kursor edytora jest własny (element `.caret` pozycjonowany z `coordsAtPos`): 2 px, w kolorze akcentu, miga jak kursor w logo; systemowy jest ukryty.
 - Dwa edytory w oknie: pismo w środku i notatka obok; każdy ma własną historię cofania, zerowaną przy otwarciu innego pliku.
 - Opcja „Pokazuj znaczniki formatowania” dorysowuje szare `#`, `**`, `-`, `>` jako ozdobniki ProseMirror (widgety) — nie są częścią dokumentu.
 - Listy zapisujemy z myślnikiem (`- `). Łamanie wiersza w akapicie (Shift+Enter) zapisuje się jako `\` na końcu wiersza.

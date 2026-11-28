@@ -704,7 +704,7 @@ window.kajetTest = {
     ok(ph.textContent.indexOf('Punkt 80.') > ph.textContent.indexOf('Punkt 79.') && ph.textContent.indexOf('koniec') > ph.textContent.indexOf('Punkt 80.'), 'kolejność tekstu na kartce zostaje');
     ok(countPages(paperHtml()) === chunks.length, 'każda porcja kolumn zajmuje jedną stronę, stron: ' + countPages(paperHtml()) + ', porcji: ' + chunks.length);
     // 10e. własny kursor edytora: grubszy, w kolorze akcentu (systemowy jest ukryty)
-    ok($('#ed .caret') && getComputedStyle($('#ed .caret')).width === '3px' && getComputedStyle($('#ed .ProseMirror')).caretColor.replace(/\s/g, '') === 'rgba(0,0,0,0)', 'edytor ma własny kursor o grubości 3 px');
+    ok($('#ed .caret') && getComputedStyle($('#ed .caret')).width === '2px' && getComputedStyle($('#ed .ProseMirror')).caretColor.replace(/\s/g, '') === 'rgba(0,0,0,0)', 'edytor ma własny kursor o grubości 2 px');
     // 10c. w podglądzie wydruku nowe pismo wychodzi z podglądu
     main.ed.set('a'); setPreview(true); const tmp = await newDoc('pisma', 'Sprawdzian z podglądu'); ok(!document.body.classList.contains('preview'), 'nowe pismo zamyka podgląd wydruku'); await trashDoc(row(tmp)); await openMain(row({ kind: 'pisma', name: n2 }));
     // 10d. przeciągnięty plik tekstowy staje się nowym pismem albo notatką
