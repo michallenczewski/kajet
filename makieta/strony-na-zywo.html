@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="pl" class="frame-mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kajet — makieta: granice stron podczas pisania</title>
+<!-- Makieta korzysta z prawdziwego wyglądu programu (../renderer/style.css) i dokłada tylko to, co nowe.
+     Granicę strony wylicza naprawdę (kartka A4, marginesy 25 mm, 12 pt), ale tylko raz, przy otwarciu — w makiecie
+     znacznik nie przesuwa się podczas pisania. -->
+<link rel="stylesheet" href="../renderer/style.css">
+<style>
+#ed .ProseMirror{white-space:normal}
+
+/* ---------- WARIANT 1: znacznik na marginesie ---------- */
+/* kreska w tekście: dokładnie przed pierwszym słowem następnej strony; nie zajmuje miejsca, więc nie przesuwa wierszy */
+.pgm{display:inline-block;width:0;height:1.15em;vertical-align:-.22em;border-left:1.5px solid var(--muted2);margin:0 -.75px;pointer-events:none}
+/* podpis na lewym marginesie, na wysokości tego wiersza */
+.pgl{position:absolute;left:0;width:46px;text-align:right;font:11px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:var(--muted2);white-space:nowrap;user-select:none;-webkit-user-select:none;pointer-events:none}
+body:not(.v-mark) .pgm,body:not(.v-mark) .pgl{display:none}
+
+/* ---------- WARIANT 2: pisanie na kartkach ---------- */
+#sheets{flex:1;min-height:0;overflow:auto;background:var(--soft);border-radius:12px 12px 0 0;margin-right:12px;padding:24px 0 70px;cursor:text}
+#sheetsIn{display:flex;flex-direction:column;align-items:safe center;gap:20px;width:max-content;min-width:100%}
+.pg{flex:none;width:794px;height:1123px;padding:94px;position:relative;background:var(--card);box-shadow:0 0 0 1px var(--cardline),0 8px 24px rgba(0,0,0,.07)}
+[data-theme=dark] .pg{box-shadow:0 0 0 1px var(--cardline),0 8px 24px rgba(0,0,0,.45)}
+.pg.sheet{max-width:none;margin:0;font-size:16px;line-height:1.5;font-variant-numeric:normal;font-optical-sizing:none;font-variation-settings:"opsz" 12}
+.pg .in{height:935px;outline:0;caret-color:var(--accent);overflow:hidden}
+.pg .in>:last-child{margin-bottom:0}
+.pg p.cont{text-indent:0}
+.pg .nr{position:absolute;left:0;right:0;bottom:40px;text-align:center;font-size:13px;color:var(--muted2);user-select:none;-webkit-user-select:none}
+.pg .cols::before{display:none}
+
+/* ---------- NOWE w obu wariantach: powiększenie kartki ---------- */
+#zoom{position:absolute;right:28px;bottom:10px;display:flex;align-items:center;gap:1px;padding:2px;border-radius:8px;background:var(--bg);font-size:11.5px;color:var(--muted);z-index:5}
+#zoom button{height:22px;min-width:22px;padding:0 5px;border-radius:6px;color:var(--muted);font-variant-numeric:tabular-nums;transition:background .12s,color .12s,transform .12s var(--spring)}
+#zoom button:hover{background:var(--hover);color:var(--text)}
+#zoom button.wcis{transform:scale(.92)}
+#zoom #zv{min-width:44px}
+#zoom svg{width:12px;height:12px;display:block;margin:auto}
+
+/* widoki makiety */
+body:not(.v-pages) .only-pages,body.v-pages .not-pages{display:none!important}
+#mk{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:80;display:flex;align-items:center;gap:10px;padding:5px 6px 5px 12px;border-radius:11px;background:var(--menu);box-shadow:var(--menush);font-size:12px;color:var(--muted);white-space:nowrap}
+#mk .grp{display:flex;gap:2px;padding:2px;border-radius:8px;background:var(--soft)}
+#mk .grp button{height:22px;padding:0 9px;border-radius:6px;color:var(--muted);transition:color .15s}
+#mk .grp button.on{background:var(--pill);box-shadow:var(--pillsh);color:var(--text)}
+.lights{position:fixed;left:18px;top:20px;display:flex;gap:8px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+</style>
+</head>
+<body class="v-pages nonote">
+<div class="lights"><i></i><i></i><i></i></div>
+
+<header>
+  <button class="ib" aria-pressed="true" data-tip="Lista pism i notatek"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M6.5 3.5v9"/></svg></button>
+  <span id="hspace"></span>
+  <div id="doc"><button class="tx" id="docName">Wniosek o naprawę oświetlenia</button><span id="saved">Zapisano</span></div>
+  <span class="gap"></span>
+  <div class="fmt">
+    <button class="ib" data-tip="Nagłówek"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4 3.5v9M12 3.5v9M4 8h8"/></svg></button>
+    <button class="ib" data-tip="Pogrubienie (⌘B)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 3.5h3.4a2.2 2.2 0 0 1 0 4.4H5z"/><path d="M5 7.9h4a2.3 2.3 0 0 1 0 4.6H5z"/></svg></button>
+    <button class="ib" data-tip="Kursywa (⌘I)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M7 3.5h4.5M4.5 12.5H9M9.6 3.5l-2.7 9"/></svg></button>
+    <button class="ib" data-tip="Lista"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M6.5 4h7M6.5 8h7M6.5 12h7"/><path d="M2.8 4h.4M2.8 8h.4M2.8 12h.4" stroke-width="1.8"/></svg></button>
+    <button class="ib" data-tip="Cytat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3.5 3.5v9" stroke-width="2"/><path d="M7 5h6.5M7 8h6.5M7 11h4"/></svg></button>
+    <button class="ib" data-tip="Dwie kolumny"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 4h4.5M2.5 8h4.5M2.5 12h3"/><path d="M9 4h4.5M9 8h4.5M9 12h3"/></svg></button>
+  </div>
+  <span class="sep"></span>
+  <!-- NOWE w wariancie 2: przełącznik „Pisanie na kartkach” -->
+  <button class="ib only-pages" id="pagesBtn" aria-pressed="true" data-tip="Pisanie na kartkach"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12"/></svg></button>
+  <button class="ib" data-tip="Podgląd wydruku, druk i PDF"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10V2.5M5 5.5l3-3 3 3"/><path d="M3 10v3h10v-3"/></svg></button>
+  <button class="ib" aria-pressed="false" data-tip="Notatka obok"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M9.5 3.5v9"/></svg></button>
+  <button class="ib" data-tip="Ustawienia"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 5.5h11M2.5 10.5h11"/><circle cx="6" cy="5.5" r="1.8" fill="var(--bg)"/><circle cx="10.5" cy="10.5" r="1.8" fill="var(--bg)"/></svg></button>
+</header>
+
+<aside>
+  <label class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/></svg><input type="search" placeholder="Szukaj we wszystkim"><kbd>⌘F</kbd></label>
+  <div id="lists">
+    <div class="sechead"><b>Pisma</b><i>3</i><button class="ib"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg></button></div>
+    <ul class="nav">
+      <li class="sel" data-name="a"><span class="t">Wniosek o naprawę oświetlenia</span><span class="m">dzisiaj</span></li>
+      <li data-name="b"><span class="t">Odwołanie od rozliczenia wody</span><span class="m">18 lis</span></li>
+      <li data-name="c"><span class="t">Zgoda na montaż markizy</span><span class="m">2 lis</span></li>
+    </ul>
+    <div class="sechead"><b>Notatki</b><i>2</i><button class="ib"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg></button></div>
+    <ul class="nav">
+      <li data-name="d"><span class="t">Zarząd — kontakty i terminy</span><span class="m">Administrator: p. Wójcik, tel. 22 555 01 43</span></li>
+      <li data-name="e"><span class="t">Sprawy na zebranie</span><span class="m">światło na klatce B domofon</span></li>
+    </ul>
+  </div>
+  <button id="folder">&lrm;~/Dokumenty/Kajet</button>
+</aside>
+
+<main>
+  <!-- pisanie jak teraz (wariant 1 dokłada do niego znacznik) -->
+  <div id="scroll" class="not-pages"><div class="sheet" id="ed"><div class="ProseMirror" contenteditable="true" spellcheck="false"></div></div></div>
+  <!-- wariant 2: pisanie na kartkach -->
+  <div id="sheets" class="only-pages"><div id="sheetsIn"></div></div>
+  <div id="count"></div>
+  <!-- NOWE: powiększenie kartki; kliknięcie w liczbę wraca do 100% -->
+  <div id="zoom">
+    <button id="zOut" class="ib0" data-tip="Pomniejsz (⌘−)"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 6h7"/></svg></button>
+    <button id="zv" data-tip="Wróć do 100% (⌘0)">100%</button>
+    <button id="zIn" class="ib0" data-tip="Powiększ (⌘+)"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 6h7M6 2.5v7"/></svg></button>
+  </div>
+</main>
+
+<template id="src">
+  <div class="cols">
+    <div class="col"><p>Anna Nowak<br>ul. Zielna 14 m. 23<br>00-108 Warszawa</p></div>
+    <div class="col"><p>Warszawa, 28 listopada 2026</p><p>Zarząd Wspólnoty Mieszkaniowej<br>„Zielna 14”<br>ul. Zielna 14, 00-108 Warszawa</p></div>
+  </div>
+  <h1>Wniosek o naprawę oświetlenia w&nbsp;klatce B</h1>
+  <p>Szanowni Państwo,</p>
+  <p>zwracam się z prośbą o <strong>pilną naprawę oświetlenia</strong> na klatce schodowej B. Od trzech tygodni na półpiętrach między drugim a czwartym piętrem nie działa żadna lampa, a wieczorem schody są zupełnie ciemne. Mieszka tu kilkoro starszych osób, dla których to realne zagrożenie.</p>
+  <h2>Co nie działa</h2>
+  <ul><li>lampy na półpiętrach 2–3 i 3–4,</li><li>czujnik ruchu przy wejściu od podwórza,</li><li>wyłącznik przy windzie na parterze.</li></ul>
+  <p>Lampy na półpiętrach zgasły jednego dnia, na początku listopada, więc przyczyną jest najpewniej wspólny obwód albo bezpiecznik, a nie pojedyncze żarówki. Jeden z sąsiadów wymienił na próbę żarówkę między drugim a trzecim piętrem i nic to nie dało.</p>
+  <h2>Dotychczasowe zgłoszenia</h2>
+  <p>Sprawę zgłaszałam telefonicznie administracji 6 i 14 listopada. Za każdym razem usłyszałam, że elektryk przyjdzie w tym tygodniu. Nie przyszedł, a przynajmniej nikt z mieszkańców go nie widział i nic się nie zmieniło. 21 listopada to samo zgłosiła sąsiadka spod numeru 19 i dostała identyczną odpowiedź. Do dziś nie wiemy, czy zlecenie w ogóle trafiło do wykonawcy.</p>
+  <p>W zeszłym tygodniu pani Kowalska z trzeciego piętra potknęła się wieczorem na schodach i stłukła kolano. Skończyło się na strachu, ale następnym razem może być gorzej. Kilka osób świeci sobie telefonem, część starszych sąsiadów przestała wychodzić z domu po zmroku, a o tej porze roku ciemno robi się przed szesnastą.</p>
+  <p>Proszę o naprawę oświetlenia do 12 grudnia oraz o informację, którego dnia elektryk będzie w budynku, żeby ktoś z mieszkańców mógł mu otworzyć piwnicę z rozdzielnią. Proszę też o sprawdzenie przy okazji czujnika ruchu przy wejściu od podwórza i wyłącznika przy windzie. Jeżeli naprawa wymaga wymiany przewodów i potrwa dłużej, proszę o założenie na ten czas tymczasowego oświetlenia na półpiętrach.</p>
+  <p>Gdyby koszt naprawy wymagał uchwały wspólnoty, proszę o wpisanie tej sprawy do porządku najbliższego zebrania i o przedstawienie na nim kosztorysu. Chętnie pomogę w zebraniu podpisów mieszkańców klatki B. Zależy nam przede wszystkim na tym, żeby schody były oświetlone przed świętami, kiedy ruch na klatce jest największy.</p>
+  <p>Będę wdzięczna za odpowiedź na piśmie albo mailem. W razie pytań jestem pod telefonem po godzinie siedemnastej.</p>
+  <div class="cols">
+    <div class="col"><p>Załączniki:<br>1. zdjęcia klatki B (3 szt.)<br>2. wykaz zgłoszeń</p></div>
+    <div class="col"><p>Z poważaniem<br>Anna Nowak</p></div>
+  </div>
+</template>
+
+<div id="mk"><span>Makieta</span>
+  <div class="grp" id="mkView"><button data-v="now">Jak teraz</button><button data-v="mark">1. Znacznik na marginesie</button><button data-v="pages" class="on">2. Pisanie na kartkach</button></div>
+  <div class="grp" id="mkTheme"><button data-v="" class="on">Jasny</button><button data-v="dark">Ciemny</button></div>
+</div>
+<div id="hint" role="tooltip"></div>
+
+<script>
+// reakcje przycisków i podpowiedzi jak w programie (skrót z renderer/app.js)
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest && e.target.closest('.ib, .tx, .tb, #zoom button, .nav li[data-name], #folder'); if (!b || e.button) return;
+  b.classList.add('wcis'); const t0 = performance.now();
+  const up = () => { removeEventListener('pointerup', up); removeEventListener('pointercancel', up); setTimeout(() => b.classList.remove('wcis'), Math.max(0, 90 - (performance.now() - t0))); };
+  addEventListener('pointerup', up); addEventListener('pointercancel', up);
+});
+let hintT = 0, hintEl = null, hintLast = 0;
+function hintShow(el) {
+  const h = document.getElementById('hint'), t = el.dataset.tip || ''; if (!t) return;
+  const m = t.match(/^(.*?)\s*\(([^)]+)\)$/);
+  h.innerHTML = ''; const n = document.createElement('span'); n.textContent = m ? m[1] : t; h.appendChild(n);
+  if (m) { const k = document.createElement('kbd'); k.textContent = m[2]; h.appendChild(k); }
+  h.classList.add('on'); const r = el.getBoundingClientRect(), w = h.offsetWidth;
+  h.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px'; h.style.top = (r.bottom + 6) + 'px';
+}
+function hintHide() { clearTimeout(hintT); if (hintEl) hintLast = Date.now(); hintEl = null; document.getElementById('hint').classList.remove('on'); }
+document.addEventListener('pointerover', e => { const el = e.target.closest && e.target.closest('.ib, #zoom button'); if (!el || el === hintEl) return; hintHide(); hintEl = el; hintT = setTimeout(() => { if (hintEl === el) hintShow(el); }, Date.now() - hintLast < 400 ? 0 : 1500); });
+document.addEventListener('pointerout', e => { const el = e.target.closest && e.target.closest('.ib, #zoom button'); if (el && el === hintEl && !el.contains(e.relatedTarget)) hintHide(); });
+addEventListener('pointerdown', hintHide, true);
+
+// ---------- tylko makieta ----------
+const $ = s => document.querySelector(s);
+const src = () => [...$('#src').content.children].map(n => n.cloneNode(true));
+const ZOOMS = [80, 90, 100, 110, 125, 150, 175, 200]; let zoom = 100;
+const breaks = [];   // granice stron: { block: numer bloku, word: od którego słowa zaczyna się następna strona (0 = od początku bloku) }
+
+// Kartki (wariant 2): bloki wchodzą po kolei; akapit, który się nie mieści, dzielimy między słowami.
+function paginate() {
+  const box = $('#sheetsIn'); box.innerHTML = ''; breaks.length = 0;
+  const page = () => { const p = document.createElement('div'); p.className = 'pg sheet'; p.innerHTML = '<div class="in" contenteditable="true" spellcheck="false"></div><div class="nr"></div>'; box.appendChild(p); return p.firstChild; };
+  const over = el => el.scrollHeight > el.clientHeight + 1;
+  let cur = page();
+  src().forEach((b, i) => {
+    cur.appendChild(b); if (!over(cur)) return;
+    const prev = b.previousElementSibling, plain = b.tagName === 'P' && !b.children.length;
+    if (plain) {
+      const words = b.textContent.trim().split(/\s+/); let n = words.length;
+      while (n > 0 && over(cur)) { n--; b.textContent = words.slice(0, n).join(' '); }
+      if (n > 0 && b.offsetHeight >= 46 && words.length - n > 1) {   // zostają co najmniej dwa wiersze
+        const rest = document.createElement('p'); rest.className = 'cont'; rest.textContent = words.slice(n).join(' ');
+        breaks.push({ block: i, word: n }); cur = page(); cur.appendChild(rest); return;
+      }
+      b.textContent = words.join(' ');
+    }
+    b.remove(); const head = prev && /^H\d$/.test(prev.tagName) ? prev : null; if (head) head.remove();   // nagłówek nie zostaje sam na dole strony
+    breaks.push({ block: head ? i - 1 : i, word: 0 }); cur = page(); if (head) cur.appendChild(head); cur.appendChild(b);
+  });
+  const all = box.querySelectorAll('.nr'); all.forEach((n, k) => { n.textContent = (k + 1) + ' / ' + all.length; });
+  return all.length;
+}
+// Pisanie jak teraz + znaczniki (wariant 1): kreska przed pierwszym słowem następnej strony i podpis na marginesie.
+function editor() {
+  const pm = $('#ed .ProseMirror'); pm.innerHTML = ''; const blocks = src(); blocks.forEach(b => pm.appendChild(b));
+  breaks.forEach((br, k) => {
+    const b = blocks[br.block], m = document.createElement('span'); m.className = 'pgm'; m.dataset.n = k + 2; m.contentEditable = 'false';
+    if (!br.word) { (b.querySelector('p, li') || b).prepend(m); return; }
+    const t = b.firstChild, words = t.data.trim().split(/\s+/);
+    t.data = words.slice(0, br.word).join(' ') + ' '; b.append(m, words.slice(br.word).join(' '));
+  });
+  labels();
+}
+function labels() {
+  const pm = $('#ed .ProseMirror'); pm.querySelectorAll('.pgl').forEach(l => l.remove());
+  const top = pm.getBoundingClientRect().top;
+  pm.querySelectorAll('.pgm').forEach(m => {
+    const l = document.createElement('div'); l.className = 'pgl'; l.contentEditable = 'false'; l.textContent = 'str. ' + m.dataset.n;
+    const was = m.style.display; m.style.display = 'inline-block'; const r = m.getBoundingClientRect(); m.style.display = was;
+    l.style.top = ((r.top - top + r.height / 2) / (zoom / 100) - 5) + 'px'; pm.appendChild(l);
+  });
+}
+// 100% na kartkach = kartka mieści się na szerokość okna (ale nie większa niż prawdziwa); powiększenie liczy się od tego
+function fit() { const w = $('#sheets').clientWidth; $('#sheetsIn').style.zoom = (w ? Math.min(1, (w - 48) / 794) : 1) * zoom / 100; }
+function setZoom(z) { zoom = z; $('#zv').textContent = z + '%'; $('#ed').style.zoom = z / 100; fit(); labels(); }
+function stepZoom(d) { const i = ZOOMS.indexOf(zoom) + d; if (ZOOMS[i]) setZoom(ZOOMS[i]); }
+$('#zIn').onclick = () => stepZoom(1); $('#zOut').onclick = () => stepZoom(-1); $('#zv').onclick = () => setZoom(100);
+addEventListener('keydown', e => { if (!(e.metaKey || e.ctrlKey)) return; const k = e.key; if (k === '+' || k === '=') { e.preventDefault(); stepZoom(1); } else if (k === '-') { e.preventDefault(); stepZoom(-1); } else if (k === '0') { e.preventDefault(); setZoom(100); } });
+function pick(grp, v) { for (const b of grp.children) b.classList.toggle('on', b.dataset.v === v); }
+function setView(v) { document.body.classList.remove('v-now', 'v-mark', 'v-pages'); document.body.classList.add('v-' + v); pick($('#mkView'), v); if (v === 'pages') fit(); else labels(); }
+$('#mkView').onclick = e => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); };
+$('#mkTheme').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.v) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme; pick($('#mkTheme'), b.dataset.v); };
+$('#pagesBtn').onclick = () => setView('mark');
+addEventListener('resize', () => { fit(); labels(); });
+
+(async () => {
+  try { await Promise.all([document.fonts.load('16px Newsreader'), document.fonts.load('italic 16px Newsreader'), document.fonts.load('600 16px Newsreader')]); await document.fonts.ready; } catch (e) {}
+  const n = paginate(); editor();
+  const words = $('#src').content.textContent.trim().split(/\s+/).length;
+  $('#count').textContent = words + ' słów · ' + n + (n === 1 ? ' strona' : ' strony');
+  const u = new URLSearchParams(location.search); setView(u.get('widok') || 'mark'); if (u.get('motyw') === 'dark') $('#mkTheme').children[1].click();
+  window.mk = { breaks, pages: n, setZoom };
+})();
+</script>
+</body>
+</html>
