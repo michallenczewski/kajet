@@ -5,7 +5,7 @@
 //   -> tekst      -> tekst <-    akapit do prawej, akapit do środka
 //   ---                          linia pozioma Markdownu = nowa strona na wydruku
 // Opcja „znaczniki formatowania” dorysowuje szare # ** - > jako ozdobniki (nie są częścią tekstu).
-import { EditorState, Plugin, TextSelection, Selection } from 'prosemirror-state';
+import { EditorState, Plugin, PluginKey, TextSelection, Selection } from 'prosemirror-state';
 import { EditorView, Decoration, DecorationSet } from 'prosemirror-view';
 import { Schema } from 'prosemirror-model';
 import { schema as base, defaultMarkdownParser, defaultMarkdownSerializer, MarkdownSerializer, MarkdownParser } from 'prosemirror-markdown';
@@ -263,6 +263,24 @@ function markerDecos(doc) {
   return DecorationSet.create(doc, out);
 }
 
+// Odstępy między kartkami w widoku stron: ozdobniki w miejscach, gdzie na wydruku zaczyna się następna strona. Miejsca wylicza
+// app.js (z tego samego układu kartki co wydruk) i podaje przez setBreaks; do czasu następnego przeliczenia przesuwają się z tekstem.
+const pagesKey = new PluginKey('strony');
+const gapDeco = (b, k) => Decoration.widget(b.pos, () => {
+  const e = document.createElement(b.inline ? 'span' : 'div'); e.className = 'pgap' + (b.forced ? ' forced' : ''); e.contentEditable = 'false'; e.dataset.skip = b.skip || 0; return e;
+}, { side: -1, ignoreSelection: true, key: 'pg' + k + (b.inline ? 'i' : 'b') + (b.forced ? 'f' : '') + (b.skip || 0) });
+
+// Kursor tuż za odstępem między kartkami w środku akapitu: przeglądarka nie umie skasować znaku „przez” odstęp, więc kasujemy sami
+// (zwykły Backspace — jeden znak, z Alt albo Ctrl — całe słowo).
+const gapBack = word => (state, dispatch) => {
+  const { $from, empty } = state.selection; if (!empty || !$from.parentOffset || !$from.parent.isTextblock) return false;
+  if (!pagesKey.getState(state).find($from.pos, $from.pos).length) return false;
+  const before = $from.parent.textBetween(0, $from.parentOffset, null, '\ufffc');
+  const n = word ? (/(?:[^\s\ufffc]+|\ufffc)?\s*$/.exec(before)[0].length || 1) : /[\ud800-\udbff][\udc00-\udfff]$/.test(before) ? 2 : 1;
+  if (dispatch) dispatch(state.tr.delete($from.pos - n, $from.pos).scrollIntoView());
+  return true;
+};
+
 export function createEditor(mount, opts = {}) {
   let marks = false, quiet = false, locked = false;
   const li = N.list_item;
@@ -272,7 +290,7 @@ export function createEditor(mount, opts = {}) {
       ...(opts.menuUndo ? {} : { 'Mod-z': undo, 'Shift-Mod-z': redo, 'Mod-y': redo }),
       'Mod-b': toggleMark(M.strong), 'Mod-i': toggleMark(M.em),
       'Enter': splitListItem(li), 'Tab': chainCommands(sinkListItem(li), colJump(1)), 'Shift-Tab': chainCommands(liftListItem(li), colJump(-1)),
-      'Mod-Enter': chainCommands(colBreak, pageBreak), 'Backspace': chainCommands(dropEmptyFirst, colMerge),
+      'Mod-Enter': chainCommands(colBreak, pageBreak), 'Backspace': chainCommands(dropEmptyFirst, colMerge, gapBack(false)), 'Alt-Backspace': gapBack(true), 'Ctrl-Backspace': gapBack(true),
       'Shift-Enter': chainCommands(exitCode, (state, dispatch) => { if (dispatch) dispatch(state.tr.replaceSelectionWith(N.hard_break.create()).scrollIntoView()); return true; }),
     }),
     keymap(baseKeymap),
@@ -284,6 +302,9 @@ export function createEditor(mount, opts = {}) {
       if (empty && opts.placeholder) return DecorationSet.create(d, [Decoration.node(0, d.firstChild.nodeSize, { class: 'ph', 'data-ph': opts.placeholder() })]);
       return marks ? markerDecos(d) : null;
     } } }),
+    new Plugin({ key: pagesKey,
+      state: { init: () => DecorationSet.empty, apply(tr, set) { const b = tr.getMeta(pagesKey); return b ? DecorationSet.create(tr.doc, b.map(gapDeco)) : set.map(tr.mapping, tr.doc); } },
+      props: { decorations(state) { return pagesKey.getState(state); } } }),
   ];
   const fresh = text => EditorState.create({ doc: withTail(parse(text)), plugins });
   const view = new EditorView(mount, {
@@ -357,6 +378,19 @@ export function createEditor(mount, opts = {}) {
     html() { const c = view.dom.cloneNode(true); for (const x of c.querySelectorAll('.mk, .ProseMirror-widget, .ProseMirror-separator')) x.remove();
       for (const x of c.querySelectorAll('[contenteditable]')) x.removeAttribute('contenteditable'); for (const x of c.querySelectorAll('.ph')) { x.classList.remove('ph'); x.removeAttribute('data-ph'); }
       return c.innerHTML; },
+    // widok stron: miejsca, w których zaczyna się następna strona ({ pos, inline, skip, forced })
+    setBreaks(list) { const size = view.state.doc.content.size; view.dispatch(view.state.tr.setMeta(pagesKey, list.filter(b => b.pos >= 0 && b.pos <= size)).setMeta('addToHistory', false)); },
+    breaks: () => pagesKey.getState(view.state).find().map(d => d.from),
+    // miejsce w piśmie: i-ty blok od góry, znak numer „off” jego tekstu (0 = przed całym blokiem; kolumn nie dzielimy w środku)
+    posAt(i, off) {
+      const d = view.state.doc; let pos = 0; if (i > d.childCount) return null;
+      for (let k = 0; k < i; k++) pos += d.child(k).nodeSize;
+      if (i === d.childCount) return { pos, inline: false };
+      const node = d.child(i); if (off <= 0 || node.type === N.columns) return { pos, inline: false };
+      let acc = 0, res = null;
+      node.descendants((n, p) => { if (res !== null) return false; if (n.isText) { if (off < acc + n.text.length) { res = pos + 1 + p + (off - acc); return false; } acc += n.text.length; } });
+      return res === null ? { pos: pos + node.nodeSize, inline: false } : { pos: res, inline: true };
+    },
     insertText(t) { view.dispatch(view.state.tr.insertText(t)); },
     // na czas wczytywania innego pliku edytor nie przyjmuje pisania (znaki nie trafiają do nie tego pisma)
     lock(v) { locked = !!v; view.setProps({ editable: () => !locked }); },

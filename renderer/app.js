@@ -55,7 +55,7 @@ document.addEventListener('pointerout', e => { const el = e.target.closest && e.
 addEventListener('pointerdown', hintHide, true); addEventListener('wheel', hintHide, { passive: true });
 
 // skróty zapisujemy jako „mod+shift+N”, a pokazujemy zgodnie z systemem: ⇧⌘N na Macu, Ctrl+Shift+N na Windows
-const fmtKey = k => { const p = k.split('+'); let key = p.pop(); if (key === 'klik') key = _t('klik');
+const fmtKey = k => { const p = k.split('+'); let key = p.pop(); if (key === 'klik') key = _t('klik'); key = ({ plus: '+', minus: '−' })[key] || key;
   return isMac ? p.map(x => ({ mod: '⌘', shift: '⇧', alt: '⌥' })[x]).reverse().join('') + (key.length > 1 && p.length ? ' ' : '') + key : p.map(x => ({ mod: 'Ctrl', shift: 'Shift', alt: 'Alt' })[x]).concat(key).join('+'); };
 const tipText = (name, key) => _t(name) + (key ? ' (' + fmtKey(key) + ')' : '');
 const setTip = (el, name, key) => { el.dataset.tipText = tipText(name, key); el.removeAttribute('title'); el.setAttribute('aria-label', _t(name)); };
@@ -85,7 +85,7 @@ function makePane(mount, isMain) {
     placeholder: () => _t(isMain ? 'Zacznij pisać…' : 'Pusta notatka'),
     menuUndo: isMac && !api.web,   // w programie na Macu Cofnij i Ponów przychodzą z menu (⌘Z), więc edytor nie łapie ich drugi raz
     onChange() { p.dirty = true; clearTimeout(p.timer); p.timer = setTimeout(() => p.flush(), 600); if (isMain) { setSaved('Zapisuję…'); count(); } },
-    onState() { if (activePane === p) syncFmt(); },
+    onState() { if (activePane === p) syncFmt(); if (isMain) gapsSoon(); },
   });
   mount.addEventListener('focusin', () => { activePane = p; syncFmt(); });
   // zapisy idą po kolei; zmiany zrobione w trakcie zapisu trafiają do następnego
@@ -171,12 +171,13 @@ function firstHit() { const li = document.querySelector('#lists li[data-name]');
 function layout() {
   const d = main.doc;
   $('#docName').textContent = d ? d.name : ''; $('#docName').hidden = !d || !$('#docIn').hidden;
-  $('#empty').hidden = !!d; $('#scroll').hidden = !d; $('#count').hidden = !d;
+  $('#empty').hidden = !!d; $('#scroll').hidden = !d; $('#count').hidden = !d; $('#zoom').hidden = !d;
   $('#emptyText').textContent = _t(dirErr ? 'Nie udało się otworzyć folderu z pismami.' : docs.length ? 'Wybierz pismo z listy albo zacznij nowe.' : 'Nie ma tu jeszcze żadnego pisma ani notatki.');
   $('#emptyNew').hidden = dirErr; $('#emptyDir').hidden = !dirErr;
   if (!d) setSaved('');
   document.body.classList.toggle('nonote', !side.doc);
   $('#noteBtn').setAttribute('aria-pressed', !!side.doc);
+  refit();
   $('#noteName').textContent = side.doc ? side.doc.name : '';
   for (const b of document.querySelectorAll('.fmt .ib')) b.disabled = !d && !side.doc;
   $('#outBtn').disabled = !d;
@@ -282,15 +283,17 @@ function count() {
   const w = (main.ed.text().match(/[\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*/gu) || []).length;
   $('#count').textContent = w + ' ' + _t(plural(w, 'słowo', 'słowa', 'słów')) + (pages && pagesFor === main.doc ? ' · ' + pages + ' ' + _t(plural(pages, 'strona', 'strony', 'stron')) : '');
   // liczba stron liczy się chwilę po ostatniej zmianie (wymaga ułożenia całego pisma na kartkach)
-  clearTimeout(pagesT); pagesT = setTimeout(() => { if (!main.doc) return; const n = countPages(paperHtml()); if (n !== pages || pagesFor !== main.doc) { pages = n; pagesFor = main.doc; count(); } }, pagesFor === main.doc ? 500 : 30);
+  // przy włączonych stronach to samo przeliczenie ustawia też odstępy między kartkami, więc robi się szybciej
+  clearTimeout(pagesT); pagesT = setTimeout(() => { if (!main.doc) return; let n; if (pagesOn()) { const lay = pageLayout(); n = lay.n; applyPages(lay); } else n = countPages(paperHtml()); if (n !== pages || pagesFor !== main.doc) { pages = n; pagesFor = main.doc; count(); } }, pagesFor !== main.doc ? 30 : pagesOn() ? 150 : 500);
 }
 
 /* ---------- kartki: podział na strony, podgląd wydruku, druk ---------- */
 // Pole tekstu kartki A4 z marginesem 25 mm to 160 × 247 mm. Podział na strony liczy przeglądarka: treść płynie przez kolumny
 // tej wielkości (.flow w style.css), każda kolumna to jedna strona — z tymi samymi zasadami łamania co prawdziwy wydruk.
 const MM = 96 / 25.4, PAGE_W = 160 * MM, PAGE_GAP = 40 * MM;
-function paperHtml() {
+function paperHtml(tag) {
   const t = document.createElement('div'); t.innerHTML = main.ed.html();
+  if (tag) [...t.children].forEach((c, i) => { c.dataset.i = i; });   // numer bloku w piśmie — po nim widok stron odnajduje miejsce podziału
   for (const p of t.querySelectorAll('p')) if (!p.textContent.trim() && !p.querySelector('img')) p.remove();   // pusty akapit nie zapisuje się w pliku, więc i nie drukuje
   return flowColumns(t.innerHTML);
 }
@@ -351,7 +354,7 @@ function flowColumns(html) {
     for (const c of chunks) { c[0] = glue(c[0]); c[1] = glue(c[1]); }
     const frag = document.createDocumentFragment();
     for (const [L, R, brk] of chunks) {
-      const c = document.createElement('div'); c.className = 'cols chunk' + (brk ? ' colnext' : '');
+      const c = document.createElement('div'); c.className = 'cols chunk' + (brk ? ' colnext' : ''); if (block.dataset.i) c.dataset.i = block.dataset.i;
       for (const part of [L, R]) { const d = document.createElement('div'); d.className = 'col'; for (const k of part) d.appendChild(k); c.appendChild(d); }
       frag.appendChild(c);
     }
@@ -384,11 +387,111 @@ function setPreview(v) {
   v = !!v && !!main.doc; if (v === document.body.classList.contains('preview')) return v;
   closeMenu(); if (v) main.flush();
   document.body.classList.toggle('preview', v);
-  if (v) { $('#desk').scrollTop = 0; renderPreview(); } else main.ed.focus();
+  if (v) { $('#desk').scrollTop = 0; renderPreview(); } else { refit(); main.ed.focus(); }
   return v;
 }
 let resizeT = 0;
 addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (document.body.classList.contains('preview')) renderPreview(); }, 150); });
+
+/* ---------- strony podczas pisania i powiększenie kartki ---------- */
+// Widok stron: edytor ma wymiary kartki, a tam, gdzie na wydruku zaczyna się następna strona, stoi odstęp. Miejsca podziału
+// bierzemy z tego samego układu co wydruk (kolumny .flow): pageLayout zwraca je jako (numer bloku, numer znaku w bloku).
+const SHEET_GAP = 20, pagesOn = () => document.body.classList.contains('pages');
+function pageLayout() {
+  const m = $('#measure'), html = paperHtml(true); m.textContent = '';
+  const f = makeFlow(html, true); m.appendChild(f);
+  const pitch = PAGE_W + PAGE_GAP, n = Math.max(1, Math.round((f.scrollWidth + PAGE_GAP) / pitch)), left = f.getBoundingClientRect().left;
+  const col = r => Math.floor((r.left - left + 1) / pitch), out = [], range = document.createRange();   // która kolumna (strona): liczy się lewa krawędź, także dla pojedynczej litery w środku wiersza
+  const add = (i, off, forced, once) => { const last = out[out.length - 1]; if (last && last.i === i && last.off === off) { if (!once && !last.once) last.skip++; } else out.push({ i, off, skip: 0, forced: !!forced, once: !!once }); };
+  let cur = 0;
+  for (const el of f.children) {
+    const i = +el.dataset.i, rs = el.getClientRects(); if (!rs.length || !el.dataset.i) continue;
+    const c0 = col(rs[0]), c1 = col(rs[rs.length - 1]), cols = el.classList.contains('cols'), prev = el.previousElementSibling;
+    if (c0 > cur) {
+      const forced = el.classList.contains('pb');   // ręczna nowa strona: odstęp stoi za nią, a jej podpis zostaje na dole poprzedniej kartki
+      const rest = cols && prev && prev.dataset.i === el.dataset.i;   // dalsza porcja tych samych kolumn: w edytorze kolumn nie dzielimy, odstęp idzie za nie
+      for (let k = cur; k < c0; k++) add(forced || rest ? i + 1 : i, 0, forced, rest);
+      cur = c0;
+    }
+    if (c1 > cur) {
+      if (cols) add(i + 1, 0, false, true);
+      else {
+        const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t, idx = 0;
+        while ((t = w.nextNode())) {
+          range.selectNodeContents(t); const all = range.getClientRects();
+          if (!all.length || col(all[all.length - 1]) <= cur) { idx += t.data.length; continue; }
+          for (let k = 0; k < t.data.length; k++, idx++) {
+            range.setStart(t, k); range.setEnd(t, k + 1); const rc = range.getClientRects()[0]; if (!rc || !rc.width) continue;
+            const c = col(rc); if (c > cur) { for (let q = cur; q < c; q++) add(i, idx); cur = c; }
+          }
+        }
+      }
+      cur = Math.max(cur, c1);
+    }
+  }
+  m.textContent = ''; return { n, breaks: out };
+}
+const edShown = () => $('#scroll').clientWidth > 0;   // edytor widać (nie jest schowany przez podgląd wydruku ani brak pisma)
+function applyPages(lay) {
+  if (!pagesOn() || !main.doc || !edShown()) return;
+  const list = []; for (const b of lay.breaks) { const p = main.ed.posAt(b.i, b.off); if (p) list.push({ pos: p.pos, inline: p.inline, skip: b.skip, forced: b.forced }); }
+  main.ed.setBreaks(list); fitGaps();
+}
+// Wysokość odstępów: reszta kartki pod ostatnim wierszem + dolny margines + przerwa + górny margines następnej kartki.
+// Liczy się od góry, bo każdy odstęp przesuwa wszystko pod sobą. Na końcu obrysy kartek z numerami stron.
+function fitGaps() {
+  if (!pagesOn() || !main.doc || !edShown()) return;
+  const ed = $('#ed'), pm = main.ed.view.dom, z = parseFloat(ed.style.zoom) || 1, top = pm.getBoundingClientRect().top, A4 = 297 * MM, M = 25 * MM;
+  const tops = [0]; let start = M;
+  for (const g of pm.querySelectorAll('.pgap')) {
+    const y = (g.getBoundingClientRect().top - top) / z; let ft = y + Math.max(0, PAGE_H - (y - start)) + M + SHEET_GAP;
+    for (let s = +g.dataset.skip || 0; s > 0; s--) { tops.push(ft); ft += A4 + SHEET_GAP; }
+    tops.push(ft); start = ft + M; g.style.height = (start - y) + 'px';
+  }
+  ed.style.minHeight = (tops[tops.length - 1] + A4) + 'px';
+  let fr = $('#frames'); if (!fr) { fr = document.createElement('div'); fr.id = 'frames'; ed.appendChild(fr); }
+  while (fr.children.length > tops.length) fr.lastChild.remove();
+  while (fr.children.length < tops.length) fr.appendChild(document.createElement('i')).appendChild(document.createElement('b'));
+  tops.forEach((t, k) => { fr.children[k].style.top = t + 'px'; fr.children[k].firstChild.textContent = (k + 1) + ' / ' + tops.length; });
+}
+let gapsF = 0;
+function gapsSoon() { if (!pagesOn() || gapsF) return; gapsF = requestAnimationFrame(() => { gapsF = 0; fitGaps(); }); }
+function setPages(v) {
+  v = !!v; const sc = $('#scroll'), at = sc.scrollHeight ? sc.scrollTop / sc.scrollHeight : 0, ed = $('#ed');
+  document.body.classList.toggle('pages', v); store.set('pages', v); $('#pagesBtn').setAttribute('aria-pressed', v);
+  ed.classList.toggle('paper', v); ed.classList.toggle('onpages', v);
+  main.ed.setMarks(!v && store.get('marks', false));   // ozdobniki zmieniają długość wierszy, więc na kartkach ich nie ma
+  if (!v) { main.ed.setBreaks([]); ed.style.minHeight = ''; }
+  applyZoom(); if (v && main.doc) { const lay = pageLayout(); applyPages(lay); pages = lay.n; pagesFor = main.doc; count(); }
+  sc.scrollTop = at * sc.scrollHeight; return v;
+}
+// Powiększenie: osobno pamiętane dla zwykłego pisania i dla widoku stron. Na stronach 100% to kartka dopasowana do szerokości
+// okna (nie większa niż prawdziwa). Notatka obok bierze powiększenie zwykłego pisania.
+const ZOOMS = [80, 90, 100, 110, 125, 150, 175, 200], zoomKey = () => (pagesOn() ? 'zoomPages' : 'zoom');
+const zoomOf = k => { const v = store.get(k, 100); return ZOOMS.includes(v) ? v : 100; };
+function scaleOf() {
+  if (!pagesOn()) return zoomOf('zoom') / 100;
+  const w = $('#scroll').clientWidth; return (w ? Math.max(.3, Math.min(1, (w - 48) / (210 * MM))) : 1) * zoomOf('zoomPages') / 100;
+}
+function applyZoom() {
+  if (pagesOn() && !edShown()) return;   // schowany edytor nie ma szerokości, do której dałoby się dopasować kartkę
+  const z = scaleOf(), ed = $('#ed'), note = $('#note'), zn = zoomOf('zoom') / 100;
+  ed.style.zoom = z; ed.style.setProperty('--z', z); note.style.zoom = zn; note.style.setProperty('--z', zn);
+  $('#zv').textContent = zoomOf(zoomKey()) + '%';
+}
+function setZoom(v) {
+  const sc = $('#scroll'), at = sc.scrollHeight ? sc.scrollTop / sc.scrollHeight : 0;
+  store.set(zoomKey(), ZOOMS.includes(v) ? v : 100); applyZoom(); fitGaps(); sc.scrollTop = at * sc.scrollHeight; return zoomOf(zoomKey());
+}
+function stepZoom(d) { const i = ZOOMS.indexOf(zoomOf(zoomKey())) + d; if (ZOOMS[i]) setZoom(ZOOMS[i]); else { zagraj($(d > 0 ? '#zIn' : '#zOut'), 'nie'); tip(_t(d > 0 ? 'Większego powiększenia nie ma' : 'Mniejszego powiększenia nie ma')); } }
+// pole pisania zmienia szerokość (okno, lista, notatka obok) albo wraca na ekran (wyjście z podglądu, otwarcie pisma):
+// kartka dopasowuje się na nowo, a odstępy liczą się od początku
+let fitW = -1;
+function refit() { if (!pagesOn() || !main.doc || !edShown()) return; fitW = $('#scroll').clientWidth; applyZoom(); applyPages(pageLayout()); }
+new ResizeObserver(() => { if ($('#scroll').clientWidth !== fitW) refit(); }).observe($('#scroll'));
+$('#pagesBtn').onclick = () => setPages(!pagesOn());
+$('#zIn').onclick = () => stepZoom(1); $('#zOut').onclick = () => stepZoom(-1); $('#zv').onclick = () => setZoom(100);
+for (const b of document.querySelectorAll('#zoom button, #pagesBtn')) b.addEventListener('mousedown', e => e.preventDefault());   // kliknięcie nie zabiera kursora z tekstu
 // kartka do druku: ta sama treść i ten sam wygląd co w podglądzie; numery stron tylko w pismach dłuższych niż jedna kartka
 function preparePrint() {
   if (!main.doc) return;
@@ -436,7 +539,7 @@ function applyTheme() {
 function setThemeMode(m) { store.set('theme', m); applyTheme(); }
 sysDark.addEventListener('change', applyTheme);
 function setJust(v) { store.set('just', !!v); root.classList.toggle('just', !!v); pagesFor = null; count(); if (document.body.classList.contains('preview')) renderPreview(); }
-function setMarks(v) { store.set('marks', !!v); main.ed.setMarks(v); side.ed.setMarks(v); }
+function setMarks(v) { store.set('marks', !!v); main.ed.setMarks(v && !pagesOn()); side.ed.setMarks(v); }
 
 /* ---------- ustawienia i aktualizacje (WYTYCZNE_INTERAKCJE, punkt 8) ---------- */
 let updState = null;
@@ -507,7 +610,7 @@ $('#outBtn').onclick = () => toggleMenu($('#outBtn'), () => [
 $('#pvPrint').onclick = printDoc; $('#pvPdf').onclick = pdfDoc; $('#pvBack').onclick = () => setPreview(false);
 
 /* ---------- skróty ---------- */
-const KEYS = [['Nowe pismo', 'mod+N'], ['Nowa notatka', 'mod+shift+N'], ['Szukaj we wszystkim', 'mod+F'], ['Podgląd wydruku', 'mod+shift+P'], ['Drukuj…', 'mod+P'], ['Nowa strona', 'mod+Enter'], ['W kolumnach: reszta tekstu do prawej kolumny', 'mod+Enter'], ['Przejście do drugiej kolumny', 'Tab'], ['Pogrubienie', 'mod+B'], ['Kursywa', 'mod+I'],
+const KEYS = [['Nowe pismo', 'mod+N'], ['Nowa notatka', 'mod+shift+N'], ['Szukaj we wszystkim', 'mod+F'], ['Pokaż strony', 'mod+shift+L'], ['Powiększ kartkę', 'mod+plus'], ['Pomniejsz kartkę', 'mod+minus'], ['Wróć do 100%', 'mod+0'], ['Podgląd wydruku', 'mod+shift+P'], ['Drukuj…', 'mod+P'], ['Nowa strona', 'mod+Enter'], ['W kolumnach: reszta tekstu do prawej kolumny', 'mod+Enter'], ['Przejście do drugiej kolumny', 'Tab'], ['Pogrubienie', 'mod+B'], ['Kursywa', 'mod+I'],
   ['Cofnij', 'mod+Z'], ['Ponów', 'mod+shift+Z'], ['Nowy wiersz w tym samym akapicie', 'shift+Enter'], ['Otwórz obok', 'alt+klik'], ['Skróty klawiszowe', '?']];
 function toggleKeys(v) {
   const k = $('#keys'); if (v === undefined) v = k.hidden; k.hidden = !v; if (!v) return;
@@ -528,13 +631,15 @@ document.addEventListener('keydown', e => {
   if (mod && !e.altKey && k === 'n') { e.preventDefault(); if (!e.repeat && !dirErr) newDoc(e.shiftKey ? 'notatki' : 'pisma'); }
   else if (mod && !e.altKey && !e.shiftKey && k === 'f') { e.preventDefault(); if (document.body.classList.contains('noside')) toggleSide(true); $('#q').focus(); $('#q').select(); }
   else if (mod && !e.altKey && k === 'p') { e.preventDefault(); if (e.repeat) return; if (e.shiftKey) setPreview(!document.body.classList.contains('preview')); else printDoc(); }
+  else if (mod && !e.altKey && e.shiftKey && k === 'l') { e.preventDefault(); if (!e.repeat && main.doc && !document.body.classList.contains('preview')) setPages(!pagesOn()); }
+  else if (mod && !e.altKey && (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '0')) { e.preventDefault(); if (!main.doc || document.body.classList.contains('preview')) return; if (e.key === '0') setZoom(100); else stepZoom(e.key === '-' ? -1 : 1); }
   else if (e.key === '?' && !mod && !typing()) { e.preventDefault(); toggleKeys(); }
 }, true);
 api.onMenuCmd(c => { if (document.body.classList.contains('preview')) return;   // w podglądzie wydruku edytora nie widać, więc nic go nie zmienia
   const a = document.activeElement; if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) document.execCommand(c); else (activePane && activePane.doc ? activePane : main).ed.cmd(c); });
 
 /* ---------- lista: kliknięcia, szukanie, menu wiersza ---------- */
-function toggleSide(v) { const off = v === undefined ? !document.body.classList.contains('noside') : !v; document.body.classList.toggle('noside', off); $('#sideBtn').setAttribute('aria-pressed', !off); store.set('side', !off); }
+function toggleSide(v) { const off = v === undefined ? !document.body.classList.contains('noside') : !v; document.body.classList.toggle('noside', off); $('#sideBtn').setAttribute('aria-pressed', !off); store.set('side', !off); refit(); }
 $('#sideBtn').onclick = () => toggleSide();
 $('#noteBtn').onclick = toggleBeside;
 $('#noteClose').onclick = closeBeside;
@@ -641,6 +746,8 @@ applyTheme();
 toggleSide(store.get('side', true));
 setMarks(store.get('marks', false));
 root.classList.toggle('just', store.get('just', false));
+setPages(store.get('pages', false));
+document.fonts.ready.then(() => { pagesFor = null; count(); });   // kartki liczone przed wczytaniem kroju miałyby inne wiersze
 const ready = start().then(() => { if (main.doc) main.ed.focus(); });
 
 /* ---------- polecenia do testów (umiejętność `test-w-przegladarce`) ---------- */
@@ -654,12 +761,14 @@ window.kajetTest = {
   trash: (kind, name) => trashDoc(row({ kind, name })),
   set: md => { main.ed.set(md); }, md: () => main.ed.get(), text: () => main.ed.text(), besideMd: () => side.ed.get(), find: q => main.ed.find(q) && main.ed.selection(), typeKeys: t => main.ed.typeKeys(t),
   drop: (items, kind) => importFiles(items.map(i => new File([i.bytes ? new Uint8Array(i.bytes) : i.text], i.name)), kind || 'pisma'),
+  pagesView: v => setPages(v), zoom: v => (v === undefined ? zoomOf(zoomKey()) : setZoom(v)), zoomStep: d => stepZoom(d), pageLayout,
   preview: v => setPreview(v), pages: () => countPages(paperHtml()), just: v => setJust(v), preparePrint,
   type: t => { main.ed.focus(); main.ed.insertText(t); }, cmd: c => main.ed.cmd(c), selectAll: () => main.ed.selectAll(),
   search: q => { $('#q').value = q; renderLists(); return [...document.querySelectorAll('#lists li[data-name]')].map(li => li.dataset.kind + '/' + li.dataset.name); },
   theme: m => setThemeMode(m), marks: v => setMarks(v), side: v => toggleSide(v), settings: () => showMenu(settingsRows(), $('#setBtn')), keys: v => toggleKeys(v),
   async sprawdziany() {
     const bad = [], ok = (c, m) => { if (!c) bad.push(m); }, wait = ms => new Promise(r => setTimeout(r, ms));
+    const pagesAtStart = pagesOn(); if (pagesAtStart) setPages(false);   // sprawdziany zakładają zwykły widok; widok stron ma własny punkt 12
     const was = { cur: main.doc, bes: side.doc, marks: store.get('marks', false) };
     // 1. Markdown przechodzi przez edytor bez zmian
     for (const md of ['# Tytuł\n\nAkapit z **pogrubieniem** i *kursywą*.', '## Lista\n\n- raz\n- dwa\n- trzy', '> Cytat w jednym akapicie.', 'Pierwszy wiersz\\\ndrugi wiersz', '1. jeden\n2. dwa'])
@@ -795,6 +904,47 @@ window.kajetTest = {
     setPreview(false); ok(!document.body.classList.contains('preview') && getComputedStyle($('#desk')).display === 'none', 'wyjście z podglądu wraca do pisania');
     preparePrint(); ok($('#printRoot .paper') && $('#pgnum').textContent.includes('counter(page)'), 'kartka do druku jest przygotowana, z numerami stron');
     main.ed.set('a'); preparePrint(); ok(!$('#pgnum').textContent, 'jednostronicowe pismo drukuje się bez numeru strony');
+    // 12. strony podczas pisania i powiększenie kartki
+    const wasPages = pagesAtStart, wasZ = [store.get('zoom', 100), store.get('zoomPages', 100)], longMd = Array.from({ length: 60 }, (x, i) => 'Akapit numer ' + i + ' z dość długim tekstem, który zajmuje więcej niż jeden wiersz na kartce formatu A4.').join('\n\n');
+    setPages(false); setZoom(100); main.ed.set(longMd); main.dirty = false;
+    const lay = pageLayout(); ok(lay.n === np && lay.breaks.length === np - 1, 'widok stron znajduje początek każdej następnej strony, jest: ' + lay.breaks.length + ' z ' + (np - 1));
+    ok(setPages(true) && $('#pagesBtn').getAttribute('aria-pressed') === 'true' && $('#ed').classList.contains('paper'), 'przycisk „Pokaż strony” włącza widok stron');
+    setZoom(100); await wait(60);
+    const gaps = () => [...document.querySelectorAll('#ed .pgap')], fills = () => gaps().map(g => Math.round(parseFloat(g.style.height) - 50 * MM - SHEET_GAP));
+    ok(gaps().length === np - 1 && document.querySelectorAll('#frames i').length === np && $('#frames i:last-child').textContent === np + ' / ' + np, 'widok stron pokazuje tyle kartek, ile stron ma wydruk, jest: ' + document.querySelectorAll('#frames i').length);
+    ok(fills().every(h => h >= 0 && h < 100), 'kartki w edytorze kończą się w tym samym miejscu co na wydruku (wolne miejsce na dole: ' + fills().join(', ') + ')');
+    const fr = $('#frames i').getBoundingClientRect(); ok(Math.abs(fr.height / fr.width - 297 / 210) < .01, 'obrys kartki ma proporcje A4');
+    ok(main.ed.get() === longMd && !main.dirty && countPages(paperHtml()) === np && !paperHtml().includes('pgap'), 'widok stron nie zmienia treści pisma ani wydruku');
+    const b0 = main.ed.breaks(); main.ed.start(); main.ed.insertText('Nowy. '); ok(main.ed.breaks()[0] === b0[0] + 6, 'odstęp między kartkami przesuwa się razem z tekstem');
+    await wait(350); ok(gaps().length === countPages(paperHtml()) - 1 && fills().every(h => h >= 0 && h < 100), 'po dopisaniu tekstu kartki układają się na nowo');
+    main.ed.cmd('undo'); ok(main.ed.get() === longMd, 'cofnięcie w widoku stron cofa tekst, a nie odstępy');
+    // długie akapity: strona kończy się w środku akapitu, między wierszami
+    const para = 'Sprawę zgłaszałam telefonicznie administracji 6 i 14 listopada. Za każdym razem usłyszałam, że elektryk przyjdzie w tym tygodniu. Nie przyszedł, a przynajmniej nikt z mieszkańców go nie widział i nic się nie zmieniło. ';
+    main.ed.set(Array.from({ length: 9 }, () => para.repeat(4).trim()).join('\n\n')); const lay2 = pageLayout(); applyPages(lay2);
+    ok(lay2.n >= 2 && lay2.breaks.length === lay2.n - 1 && lay2.breaks.some(b => b.off > 0), 'strona może skończyć się w środku akapitu; podziałów jest: ' + lay2.breaks.length + ', stron: ' + lay2.n);
+    ok(fills().every(h => h >= 0 && h < 30) && document.querySelectorAll('#ed p .pgap').length >= 1, 'podział w środku akapitu wypada między wierszami (wolne miejsce na dole: ' + fills().join(', ') + ')');
+    const lineOf = g => { const r = document.createRange(), t = g.nextSibling; if (!t || t.nodeType !== 3) return true; r.setStart(t, 0); r.setEnd(t, 1); const a = r.getClientRects()[0], pr = g.parentElement.getBoundingClientRect(); return !a || Math.abs(a.left - pr.left) < 3; };
+    ok([...document.querySelectorAll('#ed p .pgap')].every(lineOf), 'następna kartka zaczyna się od początku wiersza');
+    const gp = main.ed.breaks().find(p => main.ed.view.state.doc.resolve(p).parentOffset > 0), len0 = main.ed.text().length;
+    main.ed.view.dispatch(main.ed.view.state.tr.setSelection(main.ed.view.state.selection.constructor.near(main.ed.view.state.doc.resolve(gp))));
+    ok(main.ed.press('Backspace') && main.ed.text().length === len0 - 1, 'Backspace na początku kartki kasuje znak z końca poprzedniej');
+    main.ed.cmd('undo');
+    main.ed.set('a\n\n---\n\nb'); applyPages(pageLayout());
+    ok(gaps().length === 1 && gaps()[0].classList.contains('forced') && document.querySelectorAll('#frames i').length === 2 && getComputedStyle($('#ed .pb')).visibility === 'visible', 'ręczna nowa strona zaczyna następną kartkę i zostaje widoczna');
+    main.ed.set('# Tytuł\n\n::: kolumny\n' + Array.from({ length: 50 }, (x, i) => 'Akapit w kolumnie numer ' + i + ', dość długi, żeby zajął kilka wierszy w wąskiej kolumnie.').join('\n\n') + '\n:::\n\nKoniec.'); applyPages(pageLayout());
+    ok(gaps().length >= 1 && document.querySelectorAll('#ed .cols .pgap').length === 0 && gaps().every(g => g.dataset.skip === '0'), 'kolumny dłuższe niż strona nie są rozcinane w edytorze i nie zostawiają pustych kartek');
+    main.ed.set('Dwie  spacje.  ' + 'Zdanie z podwójnymi  spacjami po kropce.  '.repeat(200)); applyPages(pageLayout()); ok([...document.querySelectorAll('#ed p .pgap')].length >= 1 && [...document.querySelectorAll('#ed p .pgap')].every(lineOf) && fills().every(h => h >= 0 && h < 60), 'podwójne spacje nie przesuwają podziału strony w środek wiersza');
+    setZoom(150); ok($('#zv').textContent === '150%' && Math.abs(parseFloat($('#ed').style.zoom) / scaleOf() - 1) < .001 && store.get('zoom', 100) === 100, 'powiększenie w widoku stron jest pamiętane osobno');
+    main.ed.set(longMd); applyPages(pageLayout()); ok(fills().every(h => h >= 0 && h < 100), 'powiększona kartka dzieli się na strony tak samo');
+    setPreview(true); fitGaps(); applyZoom(); setPreview(false); await wait(80);
+    ok(fills().every(h => h >= 0 && h < 100) && Math.abs(parseFloat($('#ed').style.zoom) / scaleOf() - 1) < .001, 'po wyjściu z podglądu wydruku kartki stoją tak jak przed nim (wolne miejsce: ' + fills().join(', ') + ')');
+    const sideWas = !document.body.classList.contains('noside'); toggleSide(!sideWas); await wait(80);
+    ok(Math.abs(parseFloat($('#ed').style.zoom) / scaleOf() - 1) < .001 && fills().every(h => h >= 0 && h < 100), 'schowanie listy dopasowuje kartkę do nowej szerokości'); toggleSide(sideWas); await wait(80);
+    setPages(false); ok(!gaps().length && !$('#ed').classList.contains('paper') && $('#zv').textContent === '100%' && !$('#ed').style.minHeight, 'wyłączenie stron wraca do zwykłego pisania');
+    stepZoom(1); ok(zoomOf('zoom') === 110 && Math.abs(parseFloat($('#ed').style.zoom) - 1.1) < .001 && Math.abs(parseFloat($('#note').style.zoom) - 1.1) < .001, 'powiększenie o jeden stopień działa na kartkę i notatkę obok');
+    setZoom(200); stepZoom(1); ok(zoomOf('zoom') === 200, 'powiększenie nie wychodzi poza 200%'); setZoom(80); stepZoom(-1); ok(zoomOf('zoom') === 80, 'pomniejszenie nie schodzi poniżej 80%');
+    ok(main.ed.get() === longMd, 'powiększanie nie zmienia treści');
+    store.set('zoom', wasZ[0]); store.set('zoomPages', wasZ[1]); setPages(wasPages); applyZoom();
     main.ed.set(''); main.dirty = false;
     // sprzątanie
     await trashDoc(row({ kind: 'notatki', name: n.name })); await trashDoc(row({ kind: 'pisma', name: n2 }));

@@ -156,7 +156,7 @@ main{grid-row:2;grid-column:2;min-width:0;min-height:0;position:relative;display
   max-width:calc(58ch + 112px);margin:0 auto;user-select:text;-webkit-user-select:text;cursor:text}
 /* z vendor/prosemirror/prosemirror.css — to, czego edytor potrzebuje do działania */
 .ProseMirror{position:relative;word-wrap:break-word;white-space:pre-wrap;white-space:break-spaces;font-variant-ligatures:common-ligatures;outline:0;caret-color:var(--accent);
-  padding:36px 56px 45vh;min-height:calc(100vh - 54px);text-wrap:pretty}
+  padding:36px 56px calc(45vh / var(--z,1));min-height:calc((100vh - 54px) / var(--z,1));text-wrap:pretty}
 .ProseMirror-hideselection *::selection{background:transparent}
 .ProseMirror-hideselection{caret-color:transparent}
 .ProseMirror-selectednode{outline:2px solid var(--accent)}
@@ -185,6 +185,12 @@ main{grid-row:2;grid-column:2;min-width:0;min-height:0;position:relative;display
 .sheet .mk{color:var(--muted2);font-weight:400;font-style:normal;font-size:.82em;letter-spacing:0;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;user-select:none;-webkit-user-select:none}
 .sheet.marks ul,.sheet.marks ol{list-style:none;padding-left:0}
 #count{position:absolute;left:16px;bottom:10px;font-size:11.5px;color:var(--muted2);background:var(--bg);padding:3px 6px;border-radius:6px;pointer-events:none}
+/* powiększenie kartki: − 100% + w prawym dolnym rogu; powiększa się cała kartka (CSS zoom na #ed), a nie sam krój */
+#zoom{position:absolute;right:20px;bottom:7px;display:flex;align-items:center;padding:2px;border-radius:9px;background:var(--bg);z-index:3}
+#zoom .ib{width:26px;height:24px}
+#zoom .tx{height:24px;min-width:46px;padding:0 4px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+#zoom .tx:hover{color:var(--text)}
+body.preview #zoom{display:none}
 #empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--muted);background:var(--bg)}
 #empty div{display:flex;gap:8px}
 
@@ -238,6 +244,8 @@ kbd.k{font:500 11px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans
 /* --- kartka: jeden wygląd dla podglądu wydruku, druku i PDF (A4, margines 25 mm, 12 pt, czarno na białym) --- */
 /* text-rendering: geometricPrecision — szerokości liter liczone bez zaokrągleń, tak samo na ekranie i w druku */
 .paper{overflow-wrap:break-word;text-rendering:geometricPrecision;font-optical-sizing:none;font-variation-settings:"opsz" 12;--ink:#000;--text2:#222;--line:#bbb;--muted:#555;--muted2:#777;--soft:#f2f2f2;--accent:#000;--mark:transparent;color:#000;font-size:12pt;line-height:1.5;font-variant-numeric:normal;max-width:none;margin:0;cursor:default}
+/* spacje jak w edytorze (kilka pod rząd nie skleja się w jedną): inaczej widok stron i kartka łamałyby wiersze w innych miejscach */
+.paper{white-space:pre-wrap}
 .paper h1,.paper h2,.paper h3{break-after:avoid}
 /* wielkość optyczna kroju ustawiona na stałe (tekst 12, tytuł 28, śródtytuł 15): na „auto” ekran i druk dobierały ją inaczej
    i wiersze łamały się w innych miejscach */
@@ -261,6 +269,21 @@ kbd.k{font:500 11px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans
 #measure{position:absolute;left:-99999px;top:0;visibility:hidden;pointer-events:none}
 #printRoot{display:none}
 
+/* --- strony podczas pisania (przycisk „Pokaż strony”) ---
+   Edytor dostaje wymiary i krój kartki (.paper), ale kolory motywu; kartkę wyznacza cienki obrys (#frames), bez białego tła.
+   Odstęp między kartkami to ozdobnik .pgap wstawiany tam, gdzie na wydruku zaczyna się następna strona (app.js: pageLayout, fitGaps). */
+body.pages #ed{width:210mm;max-width:none;margin:24px auto 70px;position:relative}
+.paper.onpages{--ink:inherit;--text2:inherit;--line:inherit;--muted:inherit;--muted2:inherit;--soft:inherit;--accent:inherit;--mark:inherit;color:var(--ink);cursor:text}
+/* łamanie wierszy jak na kartce próbnej: bez „pretty” i bez spacji, które zajmują miejsce na końcu wiersza */
+.onpages .ProseMirror{padding:25mm;min-height:0;white-space:pre-wrap;text-wrap:wrap}
+.onpages .pb{display:flex;height:auto;margin:1.4em 0;overflow:visible;visibility:visible}
+.pgap{display:block;height:0;user-select:none;-webkit-user-select:none;pointer-events:none}
+.onpages .pgap:not(.forced)+*{margin-top:0}
+#frames{position:absolute;inset:0;pointer-events:none}
+body:not(.pages) #frames{display:none}
+#frames i{position:absolute;left:0;width:210mm;height:297mm;box-shadow:0 0 0 1px var(--line);border-radius:2px;font-style:normal}
+#frames b{position:absolute;left:0;right:0;bottom:10mm;text-align:center;font:400 9pt/1 var(--serif);color:var(--muted2)}
+
 /* --- podgląd wydruku --- */
 #desk{flex:1;min-height:0;overflow:auto;background:var(--soft);border-radius:12px 12px 0 0;margin-right:12px;padding:24px 24px 60px;display:flex;flex-direction:column;align-items:center;gap:20px}
 .pwrap{flex:none;position:relative}
@@ -271,7 +294,7 @@ kbd.k{font:500 11px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans
 #pages{color:var(--muted);font-size:12px;white-space:nowrap;margin-right:6px;flex:none}
 header .tb{flex:none}
 body:not(.preview) .pv,body:not(.preview) #desk{display:none}
-body.preview .fmt,body.preview .fmt+.sep,body.preview #outBtn,body.preview #noteBtn,body.preview #saved,body.preview #scroll,body.preview #count,body.preview #side{display:none}
+body.preview .fmt,body.preview .fmt+.sep,body.preview #outBtn,body.preview #noteBtn,body.preview #saved,body.preview #scroll,body.preview #count,body.preview #pagesBtn,body.preview #side{display:none}
 @media (max-width:760px){body.preview #pages{display:none}}
 
 /* --- wydruk i PDF: drukuje się sama kartka (#printRoot), przygotowana tuż przed drukiem --- */

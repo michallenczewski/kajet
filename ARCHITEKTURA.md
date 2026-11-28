@@ -64,6 +64,17 @@ Kartka ma jeden wygląd — klasę `.paper` w `style.css` (A4, marginesy 25 mm, 
 
 Eksportu do DOCX jeszcze nie ma (ostatni, opcjonalny punkt zakresu v1).
 
+## Strony podczas pisania i powiększenie kartki
+
+- Przycisk „Pokaż strony” (⇧⌘L / Ctrl+Shift+L, `setPages` w `app.js`) nadaje edytorowi wymiary i krój kartki (`#ed` dostaje klasy `paper onpages`), ale zostawia kolory motywu. Kartki to cienkie obrysy (`#frames`), nie białe tło.
+- Miejsca podziału nie są liczone drugi raz po swojemu: `pageLayout` układa pismo w tych samych kolumnach `.flow` co wydruk i odczytuje, od którego bloku i którego znaku zaczyna się każda następna strona. Edytor dostaje je przez `setBreaks` jako ozdobniki `.pgap` (wtyczka `strony` w `editor.js`): między blokami to `div`, w środku akapitu `span` wyświetlany jako blok dokładnie na początku wiersza. `fitGaps` nadaje im wysokość (reszta kartki + marginesy + przerwa) i ustawia obrysy z numerami.
+- Żeby wiersze łamały się jak na kartce próbnej, w widoku stron edytor nie ma `text-wrap: pretty`, spacje na końcu wiersza nie zajmują miejsca (`white-space: pre-wrap`), a ozdobniki formatowania są wyłączone (zmieniają długość wierszy).
+- Ograniczenie: fragmentu w kolumnach edytor nie rozcina. Jeśli kolumny przechodzą przez granicę strony, odstęp stoi za nimi i ta jedna kartka w edytorze jest dłuższa niż na wydruku; podgląd wydruku pokazuje to dokładnie.
+- Znane różnice względem wydruku: puste akapity (kilka Enterów pod rząd) w edytorze zajmują miejsce, a na wydruku i w pliku ich nie ma; przy włączonym „Justuj tekst na wydruku” ostatni wiersz kartki kończącej się w środku akapitu nie jest w edytorze rozciągnięty.
+- Kartka dopasowuje się i odstępy liczą się od nowa przy każdej zmianie szerokości pola pisania (`ResizeObserver` na `#scroll`), także gdy edytor wraca na ekran po podglądzie wydruku; przy schowanym edytorze nic się nie przelicza.
+- Przy kursorze tuż za odstępem w środku akapitu Backspace obsługuje edytor (`gapBack`), bo przeglądarka nie kasuje znaku „przez” element nie do edycji.
+- Powiększenie (`− 100% +` w rogu, ⌘+ / ⌘− / ⌘0, Ctrl na Windows) to CSS `zoom` na `#ed` i na notatce obok: powiększa się cała kartka, wiersze zostają te same. Pamiętane osobno dla zwykłego pisania (`zoom`) i dla widoku stron (`zoomPages`); na stronach 100% oznacza kartkę dopasowaną do szerokości okna, nie większą niż prawdziwa.
+
 ## Biblioteki
 
 Gotowe pliki w `renderer/vendor/`, pobierane przez `scripts/pobierz-biblioteki.sh` z paczek npm (cdn.jsdelivr.net). Moduły ES łączy mapa importów w `index.html`; jej odcisk SHA-256 stoi w nagłówku `Content-Security-Policy` — po zmianie mapy trzeba go przeliczyć.

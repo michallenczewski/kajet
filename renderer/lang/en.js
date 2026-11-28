@@ -33,5 +33,6 @@ window.KAJET_EN = {
   'Plik jest za duży': 'The file is too large', 'Nie udało się dodać pliku': 'Could not add the file',
   'W kolumnach: reszta tekstu do prawej kolumny': 'In columns: move the rest to the right column',
   'Tekst przelewa się sam': 'Text flows by itself', 'Podziel w miejscu kursora': 'Split at the cursor', 'Bez kolumn': 'No columns', 'Kolumny zakłada się w zwykłym tekście pisma, nie w liście ani cytacie': 'Columns can be added in ordinary text, not inside a list or a quote',
+  'Pokaż strony': 'Show pages', 'Powiększ kartkę': 'Zoom in', 'Pomniejsz kartkę': 'Zoom out', 'Wróć do 100%': 'Back to 100%', 'Większego powiększenia nie ma': 'This is the largest zoom', 'Mniejszego powiększenia nie ma': 'This is the smallest zoom',
   'Otwórz': 'Open', 'Zamknij notatkę obok': 'Close the note alongside', 'Zmień nazwę…': 'Rename…', 'Pokaż w Finderze': 'Show in Finder', 'Pokaż w Eksploratorze': 'Show in Explorer', 'Przenieś do kosza': 'Move to Trash',
 };

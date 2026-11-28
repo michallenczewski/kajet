@@ -27,6 +27,7 @@
     <button class="ib" id="alignBtn" data-tip="Wyrównanie"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 4h11M2.5 8h7M2.5 12h9.5"/></svg></button>
   </div>
   <span class="sep"></span>
+  <button class="ib" id="pagesBtn" aria-pressed="false" data-tip="Pokaż strony" data-key="mod+shift+L"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12"/></svg></button>
   <button class="ib" id="outBtn" data-tip="Podgląd wydruku, druk i PDF"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10V2.5M5 5.5l3-3 3 3"/><path d="M3 10v3h10v-3"/></svg></button>
   <button class="ib" id="noteBtn" aria-pressed="false" data-tip="Notatka obok"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M9.5 3.5v9"/></svg></button>
   <span id="pages" class="pv"></span>
@@ -53,6 +54,11 @@
   <div id="scroll" hidden><div class="sheet" id="ed"></div></div>
   <div id="desk"></div>
   <div id="count"></div>
+  <div id="zoom" hidden>
+    <button class="ib" id="zOut" data-tip="Pomniejsz kartkę" data-key="mod+minus"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4.5 8h7"/></svg></button>
+    <button class="tx" id="zv" data-tip="Wróć do 100%" data-key="mod+0">100%</button>
+    <button class="ib" id="zIn" data-tip="Powiększ kartkę" data-key="mod+plus"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4.5 8h7M8 4.5v7"/></svg></button>
+  </div>
   <div id="empty" hidden><span id="emptyText"></span><div id="emptyNew"><button class="tb" data-new="pisma" data-t="Nowe pismo"></button><button class="tb" data-new="notatki" data-t="Nowa notatka"></button></div><div id="emptyDir" hidden><button class="tb" id="dirBtn" data-t="Wybierz inny folder…"></button></div></div>
 </main>
 
