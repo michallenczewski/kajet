@@ -257,11 +257,19 @@ $('#docIn').addEventListener('blur', () => endRename(true));
 function syncFmt() {
   const p = activePane && activePane.doc ? activePane : main, a = p.doc ? p.ed.active() : {};
   for (const b of document.querySelectorAll('.fmt .ib[data-cmd]')) b.setAttribute('aria-pressed', !!a[b.dataset.cmd]);
+  $('#colsBtn').setAttribute('aria-pressed', !!a.cols);
 }
 for (const b of document.querySelectorAll('.fmt .ib[data-cmd]')) {
   b.addEventListener('mousedown', e => e.preventDefault());   // przycisk nie zabiera kursora z tekstu
   b.onclick = () => { const p = activePane && activePane.doc ? activePane : main; if (!p.doc) return; zagraj(b, p.ed.cmd(b.dataset.cmd) ? 'tak' : 'nie'); syncFmt(); };
 }
+// kolumny: menu z trzema trybami — zaznaczony jest ten, w którym stoi kursor
+$('#colsBtn').addEventListener('mousedown', e => e.preventDefault());
+$('#colsBtn').onclick = () => toggleMenu($('#colsBtn'), () => {
+  const p = activePane && activePane.doc ? activePane : main, cur = p.doc ? p.ed.active().colsMode : 'none';
+  const go = c => () => { if (p.doc && !p.ed.cmd(c)) { zagraj($('#colsBtn'), 'nie'); tip(_t('Kolumny zakłada się w zwykłym tekście pisma, nie w liście ani cytacie')); } };
+  return [[_t('Tekst przelewa się sam'), go('cols:flow'), cur === 'flow' ? '✓' : ''], [_t('Podziel w miejscu kursora'), go('cols:split'), cur === 'split' ? '✓' : fmtKey('mod+Enter')], '-', [_t('Bez kolumn'), go('cols:none'), cur === 'none' ? '✓' : '']];
+});
 $('#alignBtn').addEventListener('mousedown', e => e.preventDefault());
 $('#alignBtn').onclick = () => toggleMenu($('#alignBtn'), () => {
   const p = activePane && activePane.doc ? activePane : main, cur = p.doc ? p.ed.active().align : 'left';
@@ -288,9 +296,30 @@ function paperHtml() {
 }
 // Kolumny, w których tekst sam się przelewa: na ekranie układa je przeglądarka (CSS column-count), ale na kartce nie można jej
 // tego zostawić — przy przejściu takiego fragmentu przez granicę strony druk gubił akapity i pomniejszał całą stronę.
-// Dlatego przed podglądem i drukiem dzielimy fragment sami, strona po stronie: tyle akapitów, ile mieści się w lewej i prawej
-// kolumnie do końca kartki, reszta na następną. Dzielimy tylko między akapitami; ostatnia porcja ma kolumny równej wysokości.
+// Dlatego przed podglądem i drukiem dzielimy fragment sami, strona po stronie: tyle tekstu, ile mieści się w lewej i prawej
+// kolumnie do końca kartki, reszta na następną; ostatnia porcja ma kolumny równej wysokości. Akapit można przeciąć między
+// wierszami (splitLines), ale tak, żeby po żadnej stronie cięcia nie został pojedynczy wiersz; listy i nagłówki idą w całości.
 const PAGE_H = 247 * MM;
+// Dzieli akapit (już ułożony w kolumnie próbnej) na kawałki po wierszach: [dwa pierwsze], [każdy środkowy], [dwa ostatnie].
+// Kawałek, po którym akapit trwa dalej, dostaje klasę „cut”, a kawałek będący dalszym ciągiem — „cont” (bez odstępu między nimi).
+function splitLines(p) {
+  const starts = [], r = document.createRange(), w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT); let last = null, n;
+  while ((n = w.nextNode())) for (let i = 0; i < n.data.length; i++) {
+    r.setStart(n, i); r.setEnd(n, i + 1); const rc = r.getClientRects()[0]; if (!rc || !rc.width) continue;
+    if (last === null || rc.top > last + 3) { starts.push([n, i]); last = rc.top; }
+  }
+  const L = starts.length; if (L < 4) return [p];
+  const cuts = [0, 2]; for (let k = 3; k <= L - 2; k++) cuts.push(k);   // cięcie wolno zrobić przed wierszem 2 … L-2
+  const out = [];
+  for (let c = 0; c < cuts.length; c++) {
+    const a = starts[cuts[c]], b = c + 1 < cuts.length ? starts[cuts[c + 1]] : null;
+    r.setStart(a[0], a[1]); if (b) r.setEnd(b[0], b[1]); else r.setEnd(p, p.childNodes.length);
+    const piece = p.cloneNode(false); piece.appendChild(r.cloneContents());
+    if (b) piece.classList.add('cut'); if (c) piece.classList.add('cont');
+    out.push(piece);
+  }
+  return out;
+}
 function flowColumns(html) {
   if (!html.includes('class="cols"')) return html;
   const m = $('#measure'); m.textContent = '';
@@ -302,7 +331,9 @@ function flowColumns(html) {
     // wysokości akapitów w kolumnie o połowie szerokości kartki
     probe.innerHTML = '<div class="cols"><div class="col"></div><div class="col"></div></div>';
     const col = probe.querySelector('.col'); for (const k of kids) col.appendChild(k.cloneNode(true));
-    const pk = [...col.children], top = pk.map(k => k.offsetTop - (parseFloat(getComputedStyle(k).marginTop) || 0)), bot = pk.map(k => k.offsetTop + k.offsetHeight);
+    for (const p of [...col.children]) if (p.tagName === 'P') { const parts = splitLines(p); if (parts.length > 1) p.replaceWith(...parts); }
+    kids.length = 0; kids.push(...col.children);   // dalej układamy kawałki z kolumny próbnej
+    const pk = kids, top = pk.map(k => k.offsetTop - (parseFloat(getComputedStyle(k).marginTop) || 0)), bot = pk.map(k => k.offsetTop + k.offsetHeight);
     const h = (i, j) => (j > i ? bot[j - 1] - top[i] : 0);   // wysokość akapitów i…j-1
     // ile miejsca zostało na kartce w miejscu, gdzie zaczyna się fragment
     const mark = document.createElement('div'); block.replaceWith(mark);
@@ -315,6 +346,9 @@ function flowColumns(html) {
       if (b >= kids.length) { let best = a, bh = Infinity; for (let s = i + 1; s <= kids.length; s++) { const x = Math.max(h(i, s), h(s, kids.length)); if (x < bh && h(i, s) <= room) { bh = x; best = s; } } a = best; b = kids.length; }   // ostatnia porcja: równe kolumny
       chunks.push([kids.slice(i, a), kids.slice(a, b), fresh || chunks.length > 0]); i = b; room = PAGE_H - 1;
     }
+    // kawałki tego samego akapitu, które trafiły do jednej kolumny, sklejamy z powrotem w jeden akapit
+    const glue = part => { const res = []; for (const k of part) { const prev = res[res.length - 1]; if (prev && prev.classList.contains('cut') && k.classList.contains('cont')) { prev.append(...k.childNodes); prev.classList.toggle('cut', k.classList.contains('cut')); } else res.push(k); } return res; };
+    for (const c of chunks) { c[0] = glue(c[0]); c[1] = glue(c[1]); }
     const frag = document.createDocumentFragment();
     for (const [L, R, brk] of chunks) {
       const c = document.createElement('div'); c.className = 'cols chunk' + (brk ? ' colnext' : '');
@@ -703,6 +737,10 @@ window.kajetTest = {
     ok(chunks.length >= 2 && chunks.every(c => c.children.length === 2) && ph.querySelectorAll('.cols.chunk p').length === 80 && !chunks[0].classList.contains('colnext') && chunks[1].classList.contains('colnext'), 'długie przelewające się kolumny dzielą się na kartce na porcje po stronie, bez gubienia akapitów');
     ok(ph.textContent.indexOf('Punkt 80.') > ph.textContent.indexOf('Punkt 79.') && ph.textContent.indexOf('koniec') > ph.textContent.indexOf('Punkt 80.'), 'kolejność tekstu na kartce zostaje');
     ok(countPages(paperHtml()) === chunks.length, 'każda porcja kolumn zajmuje jedną stronę, stron: ' + countPages(paperHtml()) + ', porcji: ' + chunks.length);
+    // jeden długi akapit w kolumnach dzieli się na kartce w środku, tak jak na ekranie
+    const LONGP = Array.from({ length: 30 }, (x, i) => 'Zdanie numer ' + (i + 1) + ' o **naprawie** oświetlenia na klatce.').join(' ');
+    main.ed.set('::: kolumny\n' + LONGP + '\n\n:::'); ph.innerHTML = paperHtml(); const cc = ph.querySelectorAll('.cols.chunk .col');
+    ok(cc.length === 2 && cc[0].textContent.length > 300 && cc[1].textContent.length > 300 && cc[0].querySelector('p.cut') && cc[1].querySelector('p.cont') && (cc[0].textContent + cc[1].textContent).replace(/\s+/g, ' ').trim() === plainText(LONGP).replace(/\s+/g, ' ').trim() && ph.querySelectorAll('strong').length >= 30, 'pojedynczy akapit w kolumnach dzieli się na kartce na dwie kolumny bez gubienia tekstu i pogrubień, lewa: ' + (cc[0] && cc[0].textContent.length) + ', prawa: ' + (cc[1] && cc[1].textContent.length));
     // 10e. kursor edytora: systemowy, w kolorze akcentu
     ok(!$('#ed .caret') && getComputedStyle($('#ed .ProseMirror')).caretColor === getComputedStyle($('#setBtn')).getPropertyValue('--accent').trim().replace(/^#2F55D4$/i, 'rgb(47, 85, 212)').replace(/^#7d9bff$/i, 'rgb(125, 155, 255)'), 'kursor edytora jest systemowy i ma kolor akcentu');
     // 10b3. odtworzenie zgłoszenia: Enter przed tytułem zsuwa go niżej, a pustego wiersza nad nim nie dało się usunąć Backspace'em
@@ -710,6 +748,13 @@ window.kajetTest = {
     main.ed.start(); ok(main.ed.press('Backspace') && $('#ed .ProseMirror').children.length === 2 && main.ed.get() === '# Tytuł\n\ntekst', 'Backspace w pustym pierwszym wierszu pisma usuwa go, jest: ' + JSON.stringify(main.ed.get()) + ', bloków: ' + $('#ed .ProseMirror').children.length);
     main.ed.set('::: kolumny\na\n\n+++\nb\n\n:::'); main.ed.find('a'); main.ed.collapse(); main.ed.press('Enter'); main.ed.start(); ok(main.ed.press('Backspace') && main.ed.get() === '::: kolumny\na\n\n+++\nb\n\n:::', 'Backspace usuwa też pusty pierwszy wiersz kolumny, jest: ' + JSON.stringify(main.ed.get()));
     main.ed.set('tekst'); main.ed.start(); ok(!main.ed.press('Backspace') && main.ed.get() === 'tekst', 'Backspace na początku jedynego akapitu niczego nie usuwa');
+    // 10b4. menu kolumn: trzy tryby
+    main.ed.set('a\n\nb\n\nc'); main.ed.selectAll(); ok(main.ed.active().colsMode === 'none' && main.ed.cmd('cols:flow') && main.ed.get() === FLOW, '„Tekst przelewa się sam” zakłada kolumny, jest: ' + JSON.stringify(main.ed.get()));
+    main.ed.find('c'); main.ed.collapse(); ok(main.ed.active().colsMode === 'flow' && main.ed.cmd('cols:split') && main.ed.get() === '::: kolumny\na\n\nb\n\n+++\nc\n\n:::' && main.ed.active().colsMode === 'split', '„Podziel w miejscu kursora” dzieli kolumny, jest: ' + JSON.stringify(main.ed.get()));
+    main.ed.find('b'); main.ed.collapse(); ok(main.ed.cmd('cols:split') && main.ed.get() === '::: kolumny\na\n\n+++\nb\n\nc\n\n:::', 'ponowne „Podziel w miejscu kursora” przenosi podział, jest: ' + JSON.stringify(main.ed.get()));
+    main.ed.find('a'); main.ed.collapse(); ok(main.ed.cmd('cols:flow') && main.ed.get() === FLOW, '„Tekst przelewa się sam” skleja kolumny z dowolnego miejsca');
+    ok(main.ed.cmd('cols:none') && main.ed.get() === 'a\n\nb\n\nc' && main.ed.active().colsMode === 'none', '„Bez kolumn” zdejmuje kolumny i zostawia treść');
+    main.ed.set('a\n\nb'); main.ed.find('b'); main.ed.collapse(); main.ed.cmd('cols:split'); ok(main.ed.get() === 'a\n\n::: kolumny\n\n+++\nb\n\n:::', 'podział poza kolumnami obejmuje akapit z kursorem, jest: ' + JSON.stringify(main.ed.get()));
     // 10c. w podglądzie wydruku nowe pismo wychodzi z podglądu
     main.ed.set('a'); setPreview(true); const tmp = await newDoc('pisma', 'Sprawdzian z podglądu'); ok(!document.body.classList.contains('preview'), 'nowe pismo zamyka podgląd wydruku'); await trashDoc(row(tmp)); await openMain(row({ kind: 'pisma', name: n2 }));
     // 10d. przeciągnięty plik tekstowy staje się nowym pismem albo notatką

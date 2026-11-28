@@ -151,7 +151,8 @@ function toggleCols(state, dispatch) {
     // jedna „kolumna” = tekst sam przelewa się z lewej do prawej; ręczny podział (colBreak) robi z niej dwie
     let tr = state.tr.replaceWith(start, start + content.size, N.columns.create(null, [N.column.create(null, content)]));
     if (needsTail(tr.doc)) tr = tr.insert(tr.doc.content.size, para());
-    dispatch(tr.setSelection(Selection.near(tr.doc.resolve(start + content.size + 1), -1)).scrollIntoView());
+    const keep = $from.depth && $from.pos + 2 <= start + content.size + 2;   // kursor zostaje tam, gdzie był (treść przesunęła się o dwa miejsca w głąb)
+    dispatch(tr.setSelection(keep ? Selection.near(tr.doc.resolve($from.pos + 2)) : Selection.near(tr.doc.resolve(start + content.size + 1), -1)).scrollIntoView());
   }
   return true;
 }
@@ -160,6 +161,20 @@ function colBreak(state, dispatch) {
   const { $from } = state.selection, d = colDepth($from); if (!d) return false;
   if ($from.node(d - 1).childCount > 1) return colJump(1)(state, dispatch) || true;   // podział już jest: przejście do prawej kolumny
   if (dispatch) dispatch(state.tr.split($from.pos, $from.depth - d + 1).scrollIntoView());
+  return true;
+}
+// „Tekst przelewa się sam”: poza kolumnami zakłada je, przy ręcznym podziale skleja kolumny (z dowolnego miejsca).
+function colFlow(state, dispatch) {
+  const { $from } = state.selection, d = colDepth($from); if (!d) return toggleCols(state, dispatch);
+  const cols = $from.node(d - 1); if (cols.childCount < 2) return true;
+  if (dispatch) dispatch(state.tr.join($from.before(d - 1) + 1 + cols.child(0).nodeSize).scrollIntoView());
+  return true;
+}
+// „Podziel w miejscu kursora”: w kolumnach z ręcznym podziałem przenosi podział tam, gdzie stoi kursor.
+function colSplitHere(state, dispatch) {
+  const { $from } = state.selection, d = colDepth($from); if (!d) return false;
+  const cols = $from.node(d - 1); if (cols.childCount < 2) return colBreak(state, dispatch);
+  if (dispatch) { const tr = state.tr.join($from.before(d - 1) + 1 + cols.child(0).nodeSize), pos = tr.mapping.map($from.pos), $p = tr.doc.resolve(pos); dispatch(tr.split(pos, $p.depth - colDepth($p) + 1).scrollIntoView()); }
   return true;
 }
 // Backspace na samym początku prawej kolumny zdejmuje ręczny podział: tekst znowu płynie sam.
@@ -284,7 +299,8 @@ export function createEditor(mount, opts = {}) {
   const run = c => { const ok = c(view.state, view.dispatch, view); view.focus(); return ok; };
   const inside = () => { const { $from } = view.state.selection; let list = false, quote = false, listDepth = 0;
     for (let d = $from.depth; d > 0; d--) { const t = $from.node(d).type; if ((t === N.bullet_list || t === N.ordered_list) && !listDepth) { list = t; listDepth = d; } if (t === N.blockquote) quote = true; }
-    return { list, listDepth, quote, cols: !!colDepth($from), align: ($from.parent.attrs && $from.parent.attrs.align) || 'left', heading: $from.parent.type === N.heading ? $from.parent.attrs.level : 0, first: $from.depth === 1 && $from.index(0) === 0 }; };
+    const cd = colDepth($from);
+    return { list, listDepth, quote, cols: !!cd, colsMode: !cd ? 'none' : $from.node(cd - 1).childCount > 1 ? 'split' : 'flow', align: ($from.parent.attrs && $from.parent.attrs.align) || 'left', heading: $from.parent.type === N.heading ? $from.parent.attrs.level : 0, first: $from.depth === 1 && $from.index(0) === 0 }; };
   const hasMark = t => { const { from, to, empty, $from } = view.state.selection; return empty ? !!t.isInSet(view.state.storedMarks || $from.marks()) : view.state.doc.rangeHasMark(from, to, t); };
   return {
     view,
@@ -296,7 +312,7 @@ export function createEditor(mount, opts = {}) {
     hasFocus: () => view.hasFocus(),
     setMarks(v) { marks = !!v; mount.classList.toggle('marks', marks); view.dispatch(view.state.tr.setMeta('marks', marks)); },
     refresh() { view.dispatch(view.state.tr.setMeta('refresh', 1)); },
-    active() { const i = inside(); return { bold: hasMark(M.strong), italic: hasMark(M.em), h: !!i.heading, list: i.list === N.bullet_list, olist: i.list === N.ordered_list, quote: i.quote, cols: i.cols, align: i.align }; },
+    active() { const i = inside(); return { bold: hasMark(M.strong), italic: hasMark(M.em), h: !!i.heading, list: i.list === N.bullet_list, olist: i.list === N.ordered_list, quote: i.quote, cols: i.cols, colsMode: i.colsMode, align: i.align }; },
     cmd(name) {
       const i = inside();
       if (name === 'bold') return run(toggleMark(M.strong));
@@ -311,6 +327,9 @@ export function createEditor(mount, opts = {}) {
       }
       if (name === 'quote') return run(i.quote ? lift : wrapIn(N.blockquote));
       if (name === 'cols') return run(toggleCols);
+      if (name === 'cols:flow') return run(colFlow);
+      if (name === 'cols:none') return i.cols ? run(toggleCols) : true;
+      if (name === 'cols:split') { if (!i.cols && !run(toggleCols)) return false; return run(colSplitHere); }
       if (name === 'pagebreak') return run(pageBreak);
       if (name === 'colbreak') return run(colBreak);
       if (name === 'colmerge') return run(colMerge);

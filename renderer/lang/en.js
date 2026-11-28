@@ -32,5 +32,6 @@ window.KAJET_EN = {
   'To stary format Worda (.doc) — zapisz pismo w Wordzie jako .docx': 'This is the old Word format (.doc) — save the letter in Word as .docx', 'Kajet przyjmuje pliki .txt, .md i .docx': 'Kajet accepts .txt, .md and .docx files', 'Nie udało się odczytać pliku': 'Could not read the file',
   'Plik jest za duży': 'The file is too large', 'Nie udało się dodać pliku': 'Could not add the file',
   'W kolumnach: reszta tekstu do prawej kolumny': 'In columns: move the rest to the right column',
+  'Tekst przelewa się sam': 'Text flows by itself', 'Podziel w miejscu kursora': 'Split at the cursor', 'Bez kolumn': 'No columns', 'Kolumny zakłada się w zwykłym tekście pisma, nie w liście ani cytacie': 'Columns can be added in ordinary text, not inside a list or a quote',
   'Otwórz': 'Open', 'Zamknij notatkę obok': 'Close the note alongside', 'Zmień nazwę…': 'Rename…', 'Pokaż w Finderze': 'Show in Finder', 'Pokaż w Eksploratorze': 'Show in Explorer', 'Przenieś do kosza': 'Move to Trash',
 };
