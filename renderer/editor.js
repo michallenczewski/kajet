@@ -177,6 +177,16 @@ const colJump = dir => (state, dispatch) => {
   if (dispatch) dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(pos + 1))).scrollIntoView());
   return true;
 };
+// Backspace w pustym wierszu, nad którym nie ma już nic (początek pisma albo kolumny): zwykłe sklejanie z poprzednim blokiem
+// nie ma tu czego skleić, więc usuwamy sam pusty wiersz. Bez tego nie dało się cofnąć Entera wciśniętego przed tytułem.
+function dropEmptyFirst(state, dispatch) {
+  const { $from, empty } = state.selection, d = $from.depth;
+  if (!empty || d < 1 || !$from.parent.isTextblock || $from.parent.content.size) return false;
+  const holder = $from.node(d - 1);
+  if ($from.index(d - 1) !== 0 || holder.childCount < 2 || !(d === 1 || holder.type === N.column)) return false;
+  if (dispatch) { const pos = $from.before(d), tr = state.tr.delete(pos, $from.after(d)); dispatch(tr.setSelection(Selection.near(tr.doc.resolve(pos), 1)).scrollIntoView()); }
+  return true;
+}
 function pageBreak(state, dispatch) {
   const { $from } = state.selection; if ($from.depth !== 1 || !$from.parent.isTextblock) return false;   // tylko w zwykłym akapicie pisma
   if (dispatch) {
@@ -247,7 +257,7 @@ export function createEditor(mount, opts = {}) {
       ...(opts.menuUndo ? {} : { 'Mod-z': undo, 'Shift-Mod-z': redo, 'Mod-y': redo }),
       'Mod-b': toggleMark(M.strong), 'Mod-i': toggleMark(M.em),
       'Enter': splitListItem(li), 'Tab': chainCommands(sinkListItem(li), colJump(1)), 'Shift-Tab': chainCommands(liftListItem(li), colJump(-1)),
-      'Mod-Enter': chainCommands(colBreak, pageBreak), 'Backspace': colMerge,
+      'Mod-Enter': chainCommands(colBreak, pageBreak), 'Backspace': chainCommands(dropEmptyFirst, colMerge),
       'Shift-Enter': chainCommands(exitCode, (state, dispatch) => { if (dispatch) dispatch(state.tr.replaceSelectionWith(N.hard_break.create()).scrollIntoView()); return true; }),
     }),
     keymap(baseKeymap),
@@ -332,6 +342,7 @@ export function createEditor(mount, opts = {}) {
     // na czas wczytywania innego pliku edytor nie przyjmuje pisania (znaki nie trafiają do nie tego pisma)
     lock(v) { locked = !!v; view.setProps({ editable: () => !locked }); },
     // pisanie znak po znaku tak, jak z klawiatury — z regułami wpisywania (do sprawdzianów)
+    press(key, mods) { return !!view.someProp('handleKeyDown', f => f(view, new KeyboardEvent('keydown', { key, ...(mods || {}) }))); },   // naciśnięcie klawisza tak, jak z klawiatury (do sprawdzianów)
     typeKeys(t) { for (const ch of t) { const { from, to } = view.state.selection; if (!view.someProp('handleTextInput', f => f(view, from, to, ch))) view.dispatch(view.state.tr.insertText(ch)); } },
     start() { view.dispatch(view.state.tr.setSelection(TextSelection.atStart(view.state.doc))); },
     selection: () => { const { from, to } = view.state.selection; return view.state.doc.textBetween(from, to, ' ', ' '); },

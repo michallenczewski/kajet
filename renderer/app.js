@@ -705,6 +705,11 @@ window.kajetTest = {
     ok(countPages(paperHtml()) === chunks.length, 'każda porcja kolumn zajmuje jedną stronę, stron: ' + countPages(paperHtml()) + ', porcji: ' + chunks.length);
     // 10e. kursor edytora: systemowy, w kolorze akcentu
     ok(!$('#ed .caret') && getComputedStyle($('#ed .ProseMirror')).caretColor === getComputedStyle($('#setBtn')).getPropertyValue('--accent').trim().replace(/^#2F55D4$/i, 'rgb(47, 85, 212)').replace(/^#7d9bff$/i, 'rgb(125, 155, 255)'), 'kursor edytora jest systemowy i ma kolor akcentu');
+    // 10b3. odtworzenie zgłoszenia: Enter przed tytułem zsuwa go niżej, a pustego wiersza nad nim nie dało się usunąć Backspace'em
+    main.ed.set('# Tytuł\n\ntekst'); main.ed.start(); main.ed.press('Enter'); ok($('#ed .ProseMirror').children.length === 3, 'Enter na początku tytułu dodaje pusty wiersz nad nim');
+    main.ed.start(); ok(main.ed.press('Backspace') && $('#ed .ProseMirror').children.length === 2 && main.ed.get() === '# Tytuł\n\ntekst', 'Backspace w pustym pierwszym wierszu pisma usuwa go, jest: ' + JSON.stringify(main.ed.get()) + ', bloków: ' + $('#ed .ProseMirror').children.length);
+    main.ed.set('::: kolumny\na\n\n+++\nb\n\n:::'); main.ed.find('a'); main.ed.collapse(); main.ed.press('Enter'); main.ed.start(); ok(main.ed.press('Backspace') && main.ed.get() === '::: kolumny\na\n\n+++\nb\n\n:::', 'Backspace usuwa też pusty pierwszy wiersz kolumny, jest: ' + JSON.stringify(main.ed.get()));
+    main.ed.set('tekst'); main.ed.start(); ok(!main.ed.press('Backspace') && main.ed.get() === 'tekst', 'Backspace na początku jedynego akapitu niczego nie usuwa');
     // 10c. w podglądzie wydruku nowe pismo wychodzi z podglądu
     main.ed.set('a'); setPreview(true); const tmp = await newDoc('pisma', 'Sprawdzian z podglądu'); ok(!document.body.classList.contains('preview'), 'nowe pismo zamyka podgląd wydruku'); await trashDoc(row(tmp)); await openMain(row({ kind: 'pisma', name: n2 }));
     // 10d. przeciągnięty plik tekstowy staje się nowym pismem albo notatką
