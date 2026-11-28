@@ -284,9 +284,9 @@ export function createEditor(mount, opts = {}) {
   view.dom.addEventListener('focus', placeCaret); view.dom.addEventListener('blur', placeCaret);
   new ResizeObserver(placeCaret).observe(mount);
   const run = c => { const ok = c(view.state, view.dispatch, view); view.focus(); return ok; };
-  const inside = () => { const { $from } = view.state.selection; let list = false, quote = false;
-    for (let d = $from.depth; d > 0; d--) { const t = $from.node(d).type; if (t === N.bullet_list || t === N.ordered_list) list = true; if (t === N.blockquote) quote = true; }
-    return { list, quote, cols: !!colDepth($from), align: ($from.parent.attrs && $from.parent.attrs.align) || 'left', heading: $from.parent.type === N.heading ? $from.parent.attrs.level : 0, first: $from.depth === 1 && $from.index(0) === 0 }; };
+  const inside = () => { const { $from } = view.state.selection; let list = false, quote = false, listDepth = 0;
+    for (let d = $from.depth; d > 0; d--) { const t = $from.node(d).type; if ((t === N.bullet_list || t === N.ordered_list) && !listDepth) { list = t; listDepth = d; } if (t === N.blockquote) quote = true; }
+    return { list, listDepth, quote, cols: !!colDepth($from), align: ($from.parent.attrs && $from.parent.attrs.align) || 'left', heading: $from.parent.type === N.heading ? $from.parent.attrs.level : 0, first: $from.depth === 1 && $from.index(0) === 0 }; };
   const hasMark = t => { const { from, to, empty, $from } = view.state.selection; return empty ? !!t.isInSet(view.state.storedMarks || $from.marks()) : view.state.doc.rangeHasMark(from, to, t); };
   return {
     view,
@@ -298,13 +298,19 @@ export function createEditor(mount, opts = {}) {
     hasFocus: () => view.hasFocus(),
     setMarks(v) { marks = !!v; mount.classList.toggle('marks', marks); view.dispatch(view.state.tr.setMeta('marks', marks)); },
     refresh() { view.dispatch(view.state.tr.setMeta('refresh', 1)); },
-    active() { const i = inside(); return { bold: hasMark(M.strong), italic: hasMark(M.em), h: !!i.heading, list: i.list, quote: i.quote, cols: i.cols, align: i.align }; },
+    active() { const i = inside(); return { bold: hasMark(M.strong), italic: hasMark(M.em), h: !!i.heading, list: i.list === N.bullet_list, olist: i.list === N.ordered_list, quote: i.quote, cols: i.cols, align: i.align }; },
     cmd(name) {
       const i = inside();
       if (name === 'bold') return run(toggleMark(M.strong));
       if (name === 'italic') return run(toggleMark(M.em));
       if (name === 'h') { const align = i.align === 'left' ? null : i.align; return run(i.heading ? setBlockType(N.paragraph, { align }) : setBlockType(N.heading, { level: i.first ? 1 : 2, align })); }
-      if (name === 'list') return run(i.list ? liftListItem(li) : wrapInList(N.bullet_list));
+      if (name === 'list' || name === 'olist') {
+        const want = name === 'list' ? N.bullet_list : N.ordered_list;
+        if (!i.list) return run(wrapInList(want));
+        if (i.list === want) return run(liftListItem(li));
+        // inny rodzaj listy: zamieniamy kropki na numery (albo odwrotnie), punkty zostają
+        return run((state, dispatch) => { const $f = state.selection.$from; if (dispatch) dispatch(state.tr.setNodeMarkup($f.before(i.listDepth), want, want === N.ordered_list ? { order: 1, tight: true } : { tight: true })); return true; });
+      }
       if (name === 'quote') return run(i.quote ? lift : wrapIn(N.blockquote));
       if (name === 'cols') return run(toggleCols);
       if (name === 'pagebreak') return run(pageBreak);

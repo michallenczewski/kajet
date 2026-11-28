@@ -640,6 +640,8 @@ window.kajetTest = {
     main.ed.cmd('undo'); ok(main.ed.get() === 'Ala ma kota', 'cofnięcie zdejmuje pogrubienie');
     main.ed.cmd('h'); ok(main.ed.get() === '# Ala ma kota', 'pierwszy akapit staje się nagłówkiem #, jest: ' + main.ed.get()); main.ed.cmd('h');
     main.ed.cmd('list'); ok(main.ed.get() === '- Ala ma kota', 'lista zapisuje się jako „- ”, jest: ' + main.ed.get()); main.ed.cmd('list');
+    main.ed.cmd('olist'); ok(main.ed.get() === '1. Ala ma kota' && main.ed.active().olist && !main.ed.active().list, 'lista numerowana zapisuje się jako „1. ”, jest: ' + main.ed.get());
+    main.ed.cmd('list'); ok(main.ed.get() === '- Ala ma kota' && main.ed.active().list, 'przycisk listy punktowanej zamienia numery na kropki, jest: ' + main.ed.get()); main.ed.cmd('olist'); main.ed.cmd('olist'); ok(main.ed.get() === 'Ala ma kota', 'drugie naciśnięcie listy numerowanej zdejmuje listę, jest: ' + main.ed.get());
     main.ed.cmd('quote'); ok(main.ed.get() === '> Ala ma kota', 'cytat zapisuje się jako „> ”, jest: ' + main.ed.get()); main.ed.cmd('quote');
     // 4. nieudany zapis nie gubi tekstu
     if (api.web) { api._failSave = 1; main.ed.end(); main.ed.insertText('!'); ok(!(await main.flush()) && main.dirty, 'nieudany zapis zostawia pismo jako niezapisane'); ok(await main.flush(), 'kolejna próba zapisuje'); }

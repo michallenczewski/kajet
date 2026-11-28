@@ -1,7 +1,7 @@
 // Słownik angielski: klucz = napis polski z _t(...). Sprawdza go scripts/tlumaczenia.mjs.
 window.KAJET_EN = {
   'Pisma': 'Letters', 'Notatki': 'Notes', 'Nowe pismo': 'New letter', 'Nowa notatka': 'New note',
-  'Lista pism i notatek': 'List of letters and notes', 'Zmień nazwę': 'Rename', 'Nagłówek': 'Heading', 'Pogrubienie': 'Bold', 'Kursywa': 'Italic', 'Lista': 'List', 'Cytat': 'Quote',
+  'Lista pism i notatek': 'List of letters and notes', 'Zmień nazwę': 'Rename', 'Nagłówek': 'Heading', 'Pogrubienie': 'Bold', 'Kursywa': 'Italic', 'Lista punktowana': 'Bulleted list', 'Lista numerowana': 'Numbered list', 'Cytat': 'Quote',
   'Notatka obok': 'Note alongside', 'Ustawienia': 'Settings', 'Otwórz w edytorze': 'Open in the editor', 'Zamknij notatkę': 'Close note',
   'Szukaj we wszystkim': 'Search everything', 'Otwórz obok': 'Open alongside', 'klik': 'click',
   'Zacznij pisać…': 'Start writing…', 'Pusta notatka': 'Empty note',
