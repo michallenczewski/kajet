@@ -24,6 +24,7 @@ Folder wybrany przez użytkownika (domyślnie `Dokumenty/Kajet`) ma dwa podfolde
 - **Lista i szukanie**: przy starcie i przy każdym powrocie do okna proces główny czyta wszystkie pliki (do 2 MB każdy) i oddaje je oknu razem z treścią. Szukanie pełnotekstowe to zwykłe przeszukanie tych tekstów w pamięci. Przy setkach plików wystarczy; przy tysiącach trzeba będzie czytać treść leniwie albo trzymać indeks (sygnał 2 niżej).
 - **Zapis**: 0,6 s po ostatnim naciśnięciu klawisza, a także przed przełączeniem pisma, zmianą nazwy i zamknięciem okna. Atomowo (plik tymczasowy, `fsync`, podmiana; na Windows kilka prób). Zapis nie tworzy pliku, którego już nie ma. Samo otwarcie niczego nie zapisuje.
 - **Zmiany z zewnątrz**: po powrocie do okna lista jest czytana na nowo; otwarte pismo bez niezapisanych zmian wczytuje nową treść, pismo z niezapisanymi zmianami zostaje, jak jest (wygrywa to, co w oknie).
+- **Przeciągnięty plik** `.txt` albo `.md` jest czytany w oknie (UTF-8, UTF-16 albo windows-1250) i zapisywany jako nowy plik w folderze Kajetu; `.txt` wchodzi jako zwykły tekst (`textToMd`), `.md` bez zmian. Plików Worda Kajet nie czyta.
 - **Stan okna** (motyw, znaczniki, ostatnio otwarte pismo i notatka) leży w `localStorage`; folder i położenie okna w `ustawienia.json` w danych programu.
 
 ## Edytor

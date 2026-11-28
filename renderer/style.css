@@ -124,6 +124,9 @@ body.noside aside{display:none}
 #lists{flex:1;min-height:0;overflow:auto;margin:0 -6px 0 0;padding-right:6px}
 .sechead{display:flex;align-items:center;padding:14px 0 4px 10px;color:var(--muted);font-size:11.5px}
 .sechead b{font-weight:400}
+/* przeciągany plik: nagłówek listy, do której trafi, zaznacza się na chwilę */
+.sechead{border-radius:7px;transition:background-color .15s,color .15s}
+.sechead.drop{background:var(--selbg);color:var(--text)}
 .sechead i{font-style:normal;color:var(--muted2);margin-left:6px}
 .sechead .ib{margin-left:auto;width:26px;height:24px}
 .nav{list-style:none;margin:0;padding:0}

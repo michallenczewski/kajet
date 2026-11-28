@@ -1,6 +1,6 @@
 // Kajet — okno: lista pism i notatek, edytor, notatka obok, szukanie, menu, zapis.
 // Reakcje przycisków i podpowiedzi przeniesione z rodzina/wzorzec_przyciskow.html i WYTYCZNE_INTERAKCJE.md.
-import { createEditor, plainText, parse, serialize } from './editor.js';
+import { createEditor, plainText, parse, serialize, textToMd } from './editor.js';
 
 const $ = s => document.querySelector(s), root = document.documentElement;
 const api = window.api, isMac = api.platform === 'darwin';
@@ -488,6 +488,45 @@ $('#lists').addEventListener('contextmenu', e => {
 $('#q').addEventListener('input', renderLists);
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const d = firstHit(), q = $('#q').value.trim(); if (d) (same(d, main.doc) ? Promise.resolve(main.ed.find(q)) : openMain(d, q)).then(() => main.ed.focus()); } });
 
+/* ---------- przeciąganie plików tekstowych do okna ---------- */
+// Upuszczony plik .txt albo .md staje się nowym pismem (albo notatką, gdy upuścisz go na listę notatek czy notatkę obok).
+// Kajet robi kopię w swoim folderze — oryginał zostaje, gdzie był.
+const MAX_DROP = 2 * 1048576;
+function decodeText(buf) {
+  const b = new Uint8Array(buf);
+  if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(b.subarray(2));
+  if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder('utf-16be').decode(b.subarray(2));
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(b); }
+  catch (e) { return new TextDecoder('windows-1250').decode(b); }   // starsze polskie pliki z Windows
+}
+async function importFiles(files, kind) {
+  let last = null, bad = '';
+  for (const f of [...files].slice(0, 20)) {
+    const m = /^(.*?)\.(md|markdown|txt)$/i.exec(f.name);
+    if (!m) { bad = _t(/\.(docx?|rtf|odt)$/i.test(f.name) ? 'Plików Worda Kajet jeszcze nie czyta — zapisz pismo jako zwykły tekst (.txt)' : 'Kajet przyjmuje pliki tekstowe: .txt i .md'); continue; }
+    if (f.size > MAX_DROP) { bad = _t('Plik jest za duży') + ': ' + f.name; continue; }
+    const text = decodeText(await f.arrayBuffer());
+    gen++; const d = await api.docNew(kind, m[1], /^txt$/i.test(m[2]) ? textToMd(text) : text.replace(/^\uFEFF/, ''));
+    docs.push(d); last = d;
+  }
+  if (last) { await openMain(last); if (!bad) tip(_t(kind === 'pisma' ? 'Dodano do pism' : 'Dodano do notatek') + ': ' + last.name); }
+  if (bad) tip(bad);
+  return last;
+}
+const dropKind = e => (e.target.closest && e.target.closest('#listN, #secN, #side') ? 'notatki' : 'pisma');
+const hasFiles = e => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+let dropOver = null;
+function dropMark(kind) {
+  if (dropOver === kind) return; dropOver = kind;
+  $('#secP').classList.toggle('drop', kind === 'pisma'); $('#secN').classList.toggle('drop', kind === 'notatki');
+  const t = $('#tip'); clearTimeout(tipT);
+  if (kind) { t.textContent = _t(kind === 'pisma' ? 'Upuść, żeby dodać do pism' : 'Upuść, żeby dodać do notatek'); t.classList.add('on'); } else t.classList.remove('on');
+}
+// tylko pliki z dysku; przeciąganie zaznaczonego tekstu wewnątrz edytora działa po staremu
+addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = dirErr ? 'none' : 'copy'; if (!dirErr) dropMark(dropKind(e)); }, true);
+addEventListener('dragleave', e => { if (hasFiles(e) && !e.relatedTarget) dropMark(null); }, true);
+addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); e.stopPropagation(); const kind = dropKind(e); dropMark(null); if (!dirErr) importFiles(e.dataTransfer.files, kind).catch(() => tip(_t('Nie udało się dodać pliku'))); }, true);
+
 /* ---------- start, odświeżanie, zamykanie ---------- */
 const flushAll = async () => { const a = await main.flush(), b = await side.flush(); return a && b; };
 api.onFlush(flushAll);
@@ -537,6 +576,7 @@ window.kajetTest = {
   rename: async to => { startRename(); $('#docIn').value = to; await endRename(true); return main.doc && main.doc.name; },
   trash: (kind, name) => trashDoc(row({ kind, name })),
   set: md => { main.ed.set(md); }, md: () => main.ed.get(), text: () => main.ed.text(), besideMd: () => side.ed.get(), find: q => main.ed.find(q) && main.ed.selection(), typeKeys: t => main.ed.typeKeys(t),
+  drop: (items, kind) => importFiles(items.map(i => new File([i.bytes ? new Uint8Array(i.bytes) : i.text], i.name)), kind || 'pisma'),
   preview: v => setPreview(v), pages: () => countPages(paperHtml()), just: v => setJust(v), preparePrint,
   type: t => { main.ed.focus(); main.ed.insertText(t); }, cmd: c => main.ed.cmd(c), selectAll: () => main.ed.selectAll(),
   search: q => { $('#q').value = q; renderLists(); return [...document.querySelectorAll('#lists li[data-name]')].map(li => li.dataset.kind + '/' + li.dataset.name); },
@@ -608,6 +648,15 @@ window.kajetTest = {
     main.ed.set('a'); main.ed.cmd('cols'); ok($('#ed .cols').nextElementSibling && $('#ed .cols').nextElementSibling.tagName === 'P', 'pod nowymi kolumnami na końcu pisma jest akapit');
     // 10c. w podglądzie wydruku nowe pismo wychodzi z podglądu
     main.ed.set('a'); setPreview(true); const tmp = await newDoc('pisma', 'Sprawdzian z podglądu'); ok(!document.body.classList.contains('preview'), 'nowe pismo zamyka podgląd wydruku'); await trashDoc(row(tmp)); await openMain(row({ kind: 'pisma', name: n2 }));
+    // 10d. przeciągnięty plik tekstowy staje się nowym pismem albo notatką
+    const t1 = await this.drop([{ name: 'Sprawdzian z pliku.txt', text: 'Pierwszy wiersz\r\ndrugi wiersz\r\n\r\n# to nie jest nagłówek\r\n* ani lista' }]);
+    ok(t1 && same(main.doc, t1) && t1.kind === 'pisma' && !$('#ed h1') && !$('#ed ul') && $('#ed').querySelectorAll('p').length === 2 && main.ed.text().includes('# to nie jest nagłówek'), 'plik .txt wchodzi jako zwykły tekst z zachowanymi wierszami, jest: ' + JSON.stringify(main.ed.get()));
+    const t2 = await this.drop([{ name: 'Sprawdzian z pliku.md', text: '# Tytuł\n\n- raz' }], 'notatki');
+    ok(t2 && t2.kind === 'notatki' && $('#ed h1') && $('#ed ul'), 'plik .md wchodzi jako sformatowana notatka');
+    const t3 = await this.drop([{ name: 'Sprawdzian stary.txt', bytes: [0x5A, 0x61, 0xBF, 0xF3, 0xB3, 0xE6] }]);   // „Zażółć” w kodowaniu windows-1250
+    ok(t3 && main.ed.text().trim() === 'Zażółć', 'starszy plik z polskimi literami (windows-1250) czyta się poprawnie, jest: ' + main.ed.text());
+    const before = docs.length; ok(!(await this.drop([{ name: 'Pismo.docx', text: 'x' }])) && docs.length === before, 'plik Worda nie jest przyjmowany');
+    for (const t of [t1, t2, t3]) if (t) await trashDoc(row(t)); await openMain(row({ kind: 'pisma', name: n2 }));
     // 11. podział na strony i podgląd wydruku
     main.ed.set('x'.repeat(400)); ok(countPages(paperHtml()) === 1, 'bardzo długie słowo nie zawyża liczby stron');
     await document.fonts.ready;

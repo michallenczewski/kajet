@@ -11,6 +11,7 @@ Kajet należy do rodziny małych programów razem z [Gapą](https://github.com/m
 - **Lekkie formatowanie**: nagłówki, pogrubienie, kursywa, listy, cytat. Na ekranie widać czysty tekst; w ustawieniach można włączyć szare znaczniki formatowania.
 - **To, czego potrzebują pisma**: fragment w dwóch kolumnach (nadawca i adresat, załączniki i podpis), wyrównanie do lewej, środka i prawej, nowa strona, justowanie na wydruku.
 - **Szukanie** we wszystkich pismach i notatkach naraz.
+- **Przeciąganie plików**: plik `.txt` albo `.md` upuszczony na okno staje się nowym pismem (upuszczony na listę notatek — notatką). Kajet robi kopię, oryginał zostaje.
 - **Podgląd wydruku** pokazuje pismo jako kartki A4 z prawdziwym podziałem na strony; przy liczniku słów jest liczba stron.
 - **Wydruk i PDF** na stronie A4, tym samym krojem co na ekranie (Newsreader), z numerami stron w dłuższych pismach.
 - Zapisuje samo, cofa i ponawia, ma jasny i ciemny motyw, po polsku i po angielsku.

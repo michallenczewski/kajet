@@ -116,6 +116,13 @@ const serializer = new MarkdownSerializer({ ...defaultMarkdownSerializer.nodes,
 export const serialize = doc => serializer.serialize(doc, { tightLists: true });
 // sam tekst, bez znaczników — do listy, szukania i licznika słów
 export const plainText = text => { const d = parse(text); return d.textBetween(0, d.content.size, '\n', ' '); };
+// Zwykły plik tekstowy (.txt) → Markdown: pusty wiersz dzieli akapity, pojedynczy koniec wiersza zostaje łamaniem wiersza,
+// a znaki takie jak # czy * zostają zwykłymi znakami (tekst nie jest czytany jako Markdown).
+export const textToMd = text => {
+  const blocks = String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split(/\n[ \t]*\n/).map(b => b.replace(/^\n+|\s+$/g, '')).filter(b => b.trim());
+  const nodes = blocks.map(b => { const parts = []; b.split('\n').forEach((l, i) => { if (i) parts.push(N.hard_break.create()); if (l) parts.push(schema.text(l)); }); return N.paragraph.create(null, parts); });
+  return serialize(schema.topNodeType.create(null, nodes.length ? nodes : [para()]));
+};
 // za fragmentem w kolumnach i za podziałem strony zawsze jest akapit, żeby dało się postawić kursor poniżej
 const needsTail = d => d.lastChild && (d.lastChild.type === N.columns || d.lastChild.type === N.horizontal_rule);
 const withTail = d => (needsTail(d) ? d.copy(d.content.addToEnd(para())) : d);

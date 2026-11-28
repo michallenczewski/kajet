@@ -28,5 +28,8 @@ window.KAJET_EN = {
   'Podgląd wydruku, druk i PDF': 'Print preview, print and PDF', 'Podgląd wydruku': 'Print preview', 'Wróć do pisania': 'Back to writing', 'Wstaw nową stronę': 'Insert a new page',
   'Nową stronę wstawisz w zwykłym akapicie pisma': 'A new page can be inserted in an ordinary paragraph', 'Justuj tekst na wydruku': 'Justify text in print',
   'strona': 'page', 'strony': 'pages', 'stron': 'pages', 'Nowa strona': 'New page', 'Przejście do drugiej kolumny': 'Move to the other column',
+  'Upuść, żeby dodać do pism': 'Drop to add to letters', 'Upuść, żeby dodać do notatek': 'Drop to add to notes', 'Dodano do pism': 'Added to letters', 'Dodano do notatek': 'Added to notes',
+  'Plików Worda Kajet jeszcze nie czyta — zapisz pismo jako zwykły tekst (.txt)': 'Kajet cannot read Word files yet — save the letter as plain text (.txt)', 'Kajet przyjmuje pliki tekstowe: .txt i .md': 'Kajet accepts text files: .txt and .md',
+  'Plik jest za duży': 'The file is too large', 'Nie udało się dodać pliku': 'Could not add the file',
   'Otwórz': 'Open', 'Zamknij notatkę obok': 'Close the note alongside', 'Zmień nazwę…': 'Rename…', 'Pokaż w Finderze': 'Show in Finder', 'Pokaż w Eksploratorze': 'Show in Explorer', 'Przenieś do kosza': 'Move to Trash',
 };
