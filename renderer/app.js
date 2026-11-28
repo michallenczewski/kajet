@@ -49,7 +49,7 @@ document.addEventListener('pointerover', e => {
   const el = e.target.closest && e.target.closest('.ib, #docName, #folder'); if (!el || el === hintEl) return;
   if (el.title) { el.dataset.tipText = el.title; el.removeAttribute('title'); }
   hintHide(); hintEl = el;
-  hintT = setTimeout(() => { if (hintEl === el) hintShow(el); }, Date.now() - hintLast < 400 ? 0 : 1500);
+  hintT = setTimeout(() => { if (hintEl === el) hintShow(el); }, Date.now() - hintLast < 400 ? 0 : 500);
 });
 document.addEventListener('pointerout', e => { const el = e.target.closest && e.target.closest('.ib, #docName, #folder'); if (el && el === hintEl && !el.contains(e.relatedTarget)) hintHide(); });
 addEventListener('pointerdown', hintHide, true); addEventListener('wheel', hintHide, { passive: true });
