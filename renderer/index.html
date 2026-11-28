@@ -22,10 +22,17 @@
     <button class="ib" data-cmd="italic" data-tip="Kursywa" data-key="mod+I"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M7 3.5h4.5M4.5 12.5H9M9.6 3.5l-2.7 9"/></svg></button>
     <button class="ib" data-cmd="list" data-tip="Lista"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M6.5 4h7M6.5 8h7M6.5 12h7"/><path d="M2.8 4h.4M2.8 8h.4M2.8 12h.4" stroke-width="1.8"/></svg></button>
     <button class="ib" data-cmd="quote" data-tip="Cytat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3.5 3.5v9" stroke-width="2"/><path d="M7 5h6.5M7 8h6.5M7 11h4"/></svg></button>
+    <button class="ib" data-cmd="cols" data-tip="Dwie kolumny"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 4h4.5M2.5 8h4.5M2.5 12h3"/><path d="M9 4h4.5M9 8h4.5M9 12h3"/></svg></button>
+    <button class="ib" id="alignBtn" data-tip="Wyrównanie"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 4h11M2.5 8h7M2.5 12h9.5"/></svg></button>
   </div>
   <span class="sep"></span>
-  <button class="ib" id="outBtn" data-tip="Drukuj i zapisz jako PDF"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10V2.5M5 5.5l3-3 3 3"/><path d="M3 10v3h10v-3"/></svg></button>
+  <button class="ib" id="outBtn" data-tip="Podgląd wydruku, druk i PDF"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10V2.5M5 5.5l3-3 3 3"/><path d="M3 10v3h10v-3"/></svg></button>
   <button class="ib" id="noteBtn" aria-pressed="false" data-tip="Notatka obok"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M9.5 3.5v9"/></svg></button>
+  <span id="pages" class="pv"></span>
+  <button class="tb pv" id="pvPrint" data-t="Drukuj…"></button>
+  <button class="tb pv" id="pvPdf" data-t="Zapisz jako PDF…"></button>
+  <span class="sep pv"></span>
+  <button class="ib pv" id="pvBack" data-tip="Wróć do pisania" data-key="Esc"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button>
   <button class="ib" id="setBtn" data-tip="Ustawienia"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 5.5h11M2.5 10.5h11"/><circle cx="6" cy="5.5" r="1.8" fill="var(--bg)"/><circle cx="10.5" cy="10.5" r="1.8" fill="var(--bg)"/></svg></button>
 </header>
 
@@ -43,6 +50,7 @@
 
 <main>
   <div id="scroll" hidden><div class="sheet" id="ed"></div></div>
+  <div id="desk"></div>
   <div id="count"></div>
   <div id="empty" hidden><span id="emptyText"></span><div id="emptyNew"><button class="tb" data-new="pisma" data-t="Nowe pismo"></button><button class="tb" data-new="notatki" data-t="Nowa notatka"></button></div><div id="emptyDir" hidden><button class="tb" id="dirBtn" data-t="Wybierz inny folder…"></button></div></div>
 </main>
@@ -57,6 +65,8 @@
   </div>
 </section>
 
+<div id="measure" aria-hidden="true"></div>
+<div id="printRoot"></div>
 <div class="menu" id="menu" hidden></div>
 <div class="pop" id="keys" hidden></div>
 <div id="tip" role="status"></div>

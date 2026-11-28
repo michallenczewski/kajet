@@ -217,19 +217,54 @@ body.nonote #side{display:none}
 .pop dd{margin:0;text-align:right}
 kbd.k{font:500 11px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;background:var(--kbd);border-radius:4px;padding:3px 6px;color:var(--text2);white-space:nowrap}
 
-/* --- wydruk i PDF: sama kartka, A4, ten sam krój co w edytorze --- */
-@page{size:A4;margin:25mm 25mm 25mm 25mm}
+/* --- wyrównanie, dwie kolumny, nowa strona (w edytorze i na kartce) --- */
+.sheet .a-right{text-align:right}
+.sheet .a-center{text-align:center}
+.sheet .cols{display:grid;grid-template-columns:1fr 1fr;gap:0 2em;margin:0 0 .8em;position:relative}
+.sheet .col{min-width:0}
+.sheet .col>:last-child{margin-bottom:0}
+/* cienka przerywana kreska między kolumnami — tylko gdy kursor jest w środku albo nad fragmentem; na kartce jej nie ma */
+.sheet .cols::before{content:"";position:absolute;left:50%;top:2px;bottom:2px;border-left:1px dashed var(--line);opacity:0;transition:opacity .15s;pointer-events:none}
+.sheet .cols:hover::before,.sheet .cols:focus-within::before{opacity:1}
+.sheet .pb{display:flex;align-items:center;gap:10px;margin:1.4em 0;color:var(--muted2);font:11.5px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none;cursor:default}
+.sheet .pb::before,.sheet .pb::after{content:"";flex:1;border-top:1px dashed var(--line)}
+.sheet .pb.ProseMirror-selectednode{outline:0;color:var(--accent)}
+
+/* --- kartka: jeden wygląd dla podglądu wydruku, druku i PDF (A4, margines 25 mm, 12 pt, czarno na białym) --- */
+/* text-rendering: geometricPrecision — szerokości liter liczone bez zaokrągleń, tak samo na ekranie i w druku */
+.paper{overflow-wrap:break-word;text-rendering:geometricPrecision;font-optical-sizing:none;font-variation-settings:"opsz" 12;--ink:#000;--text2:#222;--line:#bbb;--muted:#555;--muted2:#777;--soft:#f2f2f2;--accent:#000;--mark:transparent;color:#000;font-size:12pt;line-height:1.5;font-variant-numeric:normal;max-width:none;margin:0;cursor:default}
+.paper h1,.paper h2,.paper h3{break-after:avoid}
+/* wielkość optyczna kroju ustawiona na stałe (tekst 12, tytuł 28, śródtytuł 15): na „auto” ekran i druk dobierały ją inaczej
+   i wiersze łamały się w innych miejscach */
+.paper h1{font-variation-settings:"opsz" 28}
+.paper h2{font-variation-settings:"opsz" 15}
+.paper p,.paper li,.paper blockquote{orphans:2;widows:2}
+.paper .cols::before{display:none}
+.paper .pb{display:block;height:0;margin:0;overflow:hidden;visibility:hidden;break-before:page}
+.just .paper p:not(.a-right):not(.a-center),.just .paper li{text-align:justify;hyphens:auto}
+/* podział na strony liczy przeglądarka: treść płynie przez kolumny o wymiarach pola tekstu kartki, każda kolumna to jedna strona */
+.flow{width:160mm;height:247mm;column-width:160mm;column-gap:40mm;column-fill:auto}
+.flow .pb{break-before:column}
+#measure{position:absolute;left:-99999px;top:0;visibility:hidden;pointer-events:none}
+#printRoot{display:none}
+
+/* --- podgląd wydruku --- */
+#desk{flex:1;min-height:0;overflow:auto;background:var(--soft);border-radius:12px 12px 0 0;margin-right:12px;padding:24px 24px 60px;display:flex;flex-direction:column;align-items:center;gap:20px}
+.pwrap{flex:none;position:relative}
+.page{position:absolute;left:0;top:0;width:210mm;height:297mm;background:#fff;transform-origin:0 0;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.08)}
+[data-theme=dark] .page{box-shadow:0 0 0 1px rgba(255,255,255,.04),0 8px 24px rgba(0,0,0,.5)}
+.page .pview{position:absolute;left:25mm;top:25mm;width:160mm;height:247mm;overflow:hidden}
+.page .nr{position:absolute;left:0;right:0;bottom:10mm;text-align:center;font:9pt/1 var(--serif);color:#666}
+#pages{color:var(--muted);font-size:12px;white-space:nowrap;margin-right:6px;flex:none}
+header .tb{flex:none}
+body:not(.preview) .pv,body:not(.preview) #desk{display:none}
+body.preview .fmt,body.preview .fmt+.sep,body.preview #outBtn,body.preview #noteBtn,body.preview #saved,body.preview #scroll,body.preview #count,body.preview #side{display:none}
+@media (max-width:760px){body.preview #pages{display:none}}
+
+/* --- wydruk i PDF: drukuje się sama kartka (#printRoot), przygotowana tuż przed drukiem --- */
+@page{size:A4;margin:25mm}
 @media print{
-  :root,[data-theme=dark]{--ink:#000;--text2:#222;--line:#bbb;--muted:#555;--soft:#f2f2f2;--accent:#000;color-scheme:light}
   html,body{height:auto;overflow:visible;display:block;background:#fff}
-  header,aside,#side,#count,#tip,#hint,#empty,.menu,.pop{display:none!important}
-  main{display:block;margin:0}
-  #scroll{overflow:visible}
-  .sheet{max-width:none;margin:0;font-size:12pt;line-height:1.5;font-variant-numeric:normal}
-  .ProseMirror{padding:0;min-height:0}
-  .sheet .mk{display:none}
-  .sheet.marks ul,.sheet.marks ol{list-style:revert;padding-left:1.15em}
-  .sheet h1,.sheet h2,.sheet h3{break-after:avoid}
-  .sheet p,.sheet li,.sheet blockquote{orphans:2;widows:2}
-  .sheet .ph::before{content:none}
+  body>*{display:none!important}
+  body>#printRoot{display:block!important}
 }

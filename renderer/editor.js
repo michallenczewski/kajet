@@ -1,23 +1,173 @@
-// Kajet — edytor: ProseMirror z gotowym schematem Markdownu (prosemirror-markdown).
-// Na ekranie widać sformatowany tekst, na dysku leży zwykły Markdown. Opcja „znaczniki formatowania”
-// dorysowuje szare # ** - > jako ozdobniki (nie są częścią tekstu, nie da się w nich postawić kursora).
-import { EditorState, Plugin, TextSelection } from 'prosemirror-state';
+// Kajet — edytor: ProseMirror ze schematem Markdownu (prosemirror-markdown), rozszerzonym o to, czego pisma potrzebują,
+// a Markdown nie ma: fragment w dwóch kolumnach, wyrównanie akapitu i nową stronę.
+// Na ekranie widać sformatowany tekst, na dysku leży zwykły tekst:
+//   ::: kolumny / +++ / :::      fragment w dwóch kolumnach
+//   -> tekst      -> tekst <-    akapit do prawej, akapit do środka
+//   ---                          linia pozioma Markdownu = nowa strona na wydruku
+// Opcja „znaczniki formatowania” dorysowuje szare # ** - > jako ozdobniki (nie są częścią tekstu).
+import { EditorState, Plugin, TextSelection, Selection } from 'prosemirror-state';
 import { EditorView, Decoration, DecorationSet } from 'prosemirror-view';
-import { schema, defaultMarkdownParser, defaultMarkdownSerializer, MarkdownSerializer } from 'prosemirror-markdown';
+import { Schema } from 'prosemirror-model';
+import { schema as base, defaultMarkdownParser, defaultMarkdownSerializer, MarkdownSerializer, MarkdownParser } from 'prosemirror-markdown';
+import MarkdownIt from 'markdown-it';
 import { history, undo, redo } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
 import { baseKeymap, toggleMark, setBlockType, wrapIn, lift, chainCommands, exitCode } from 'prosemirror-commands';
 import { inputRules, wrappingInputRule, textblockTypeInputRule, InputRule } from 'prosemirror-inputrules';
 import { wrapInList, splitListItem, liftListItem, sinkListItem } from 'prosemirror-schema-list';
 
+/* ---------- schemat ---------- */
+const ALIGN = ['right', 'center'];
+const alignOf = dom => ALIGN.find(a => dom.classList.contains('a-' + a)) || null;
+const alignDom = a => (a ? { class: 'a-' + a } : {});
+const pageLabel = () => (typeof _t === 'function' ? _t('nowa strona') : 'nowa strona');
+const schema = new Schema({
+  nodes: base.spec.nodes
+    .update('doc', { content: '(block | columns)+' })
+    .update('paragraph', { content: 'inline*', group: 'block', attrs: { align: { default: null } },
+      parseDOM: [{ tag: 'p', getAttrs: d => ({ align: alignOf(d) }) }], toDOM: n => ['p', alignDom(n.attrs.align), 0] })
+    .update('heading', { ...base.spec.nodes.get('heading'), attrs: { level: { default: 1 }, align: { default: null } },
+      parseDOM: [1, 2, 3, 4, 5, 6].map(level => ({ tag: 'h' + level, getAttrs: d => ({ level, align: alignOf(d) }) })),
+      toDOM: n => ['h' + n.attrs.level, alignDom(n.attrs.align), 0] })
+    // linia pozioma Markdownu jest w Kajecie podziałem strony
+    .update('horizontal_rule', { ...base.spec.nodes.get('horizontal_rule'), parseDOM: [{ tag: 'hr' }, { tag: 'div.pb' }],
+      toDOM: () => ['div', { class: 'pb', contenteditable: 'false' }, ['span', pageLabel()]] })
+    // fragment w dwóch kolumnach: zawsze dokładnie dwie, tylko na najwyższym poziomie pisma (nie w liście ani w cytacie)
+    .addToEnd('columns', { content: 'column column', defining: true, isolating: true, parseDOM: [{ tag: 'div.cols' }], toDOM: () => ['div', { class: 'cols' }, 0] })
+    .addToEnd('column', { content: 'block+', isolating: true, parseDOM: [{ tag: 'div.col' }], toDOM: () => ['div', { class: 'col' }, 0] }),
+  marks: base.spec.marks,
+});
 const N = schema.nodes, M = schema.marks;
 
-export const parse = md => { try { return defaultMarkdownParser.parse(String(md || '')) || schema.topNodeType.createAndFill(); } catch (e) { return schema.topNodeType.createAndFill(null, N.paragraph.create(null, md ? schema.text(String(md)) : null)); } };
-// listy zapisujemy z myślnikiem („- ”), nie z gwiazdką — tak, jak pisze się je ręcznie
-const serializer = new MarkdownSerializer({ ...defaultMarkdownSerializer.nodes, bullet_list(state, node) { state.renderList(node, '  ', () => '- '); } }, defaultMarkdownSerializer.marks);
+/* ---------- Markdown → dokument ---------- */
+const md = MarkdownIt('commonmark', { html: false });
+// ::: kolumny … +++ … :::  (bez +++ cała treść trafia do lewej kolumny)
+md.block.ruler.before('fence', 'kolumny', (state, startLine, endLine, silent) => {
+  if (state.level !== 0 || state.sCount[startLine] - state.blkIndent >= 4) return false;
+  const line = n => state.src.slice(state.bMarks[n] + state.tShift[n], state.eMarks[n]).trim();
+  if (!/^:::\s*(kolumny|columns)$/i.test(line(startLine))) return false;
+  let end = -1, sep = -1, fence = null;
+  for (let n = startLine + 1; n < endLine; n++) {
+    const l = line(n), f = /^(`{3,}|~{3,})/.exec(l);
+    if (state.sCount[n] - state.blkIndent >= 4) continue;   // wcięty kod
+    if (f) { if (!fence) fence = f[1][0]; else if (f[1][0] === fence) fence = null; continue; }
+    if (fence) continue;   // wiersze w bloku kodu nie są znacznikami
+    if (l === ':::') { end = n; break; } if (l === '+++' && sep < 0) sep = n;
+  }
+  if (end < 0) return false;
+  if (silent) return true;
+  const oldMax = state.lineMax, oldParent = state.parentType;
+  state.parentType = 'kolumny';
+  state.push('columns_open', 'div', 1).map = [startLine, end + 1];
+  const part = (a, b) => { state.push('column_open', 'div', 1); if (a < b) { state.lineMax = b; state.md.block.tokenize(state, a, b); state.lineMax = oldMax; } state.push('column_close', 'div', -1); };
+  part(startLine + 1, sep < 0 ? end : sep); part(sep < 0 ? end : sep + 1, end);
+  state.push('columns_close', 'div', -1);
+  state.parentType = oldParent; state.line = end + 1;
+  return true;
+}, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
+// „-> tekst” (do prawej) i „-> tekst <-” (do środka) na początku akapitu albo nagłówka
+md.core.ruler.before('inline', 'wyrownanie', state => {
+  const t = state.tokens;
+  for (let i = 1; i < t.length; i++) {
+    if (t[i].type !== 'inline' || !/^(paragraph|heading)_open$/.test(t[i - 1].type)) continue;
+    const m = /^->[ \t]+(?=\S)/.exec(t[i].content); if (!m) continue;
+    let c = t[i].content.slice(m[0].length), a = 'right';
+    if (/\S[ \t]+<-$/.test(c)) { c = c.replace(/[ \t]+<-$/, ''); a = 'center'; }
+    t[i].content = c; t[i - 1].attrSet('align', a);
+  }
+});
+const parser = new MarkdownParser(schema, md, { ...defaultMarkdownParser.tokens,
+  paragraph: { block: 'paragraph', getAttrs: tok => ({ align: tok.attrGet('align') }) },
+  heading: { block: 'heading', getAttrs: tok => ({ level: +tok.tag.slice(1), align: tok.attrGet('align') }) },
+  columns: { block: 'columns' }, column: { block: 'column' },
+});
+const para = (text, attrs) => N.paragraph.create(attrs || null, text ? schema.text(text) : null);
+export const parse = text => { try { return parser.parse(String(text || '')) || schema.topNodeType.createAndFill(); } catch (e) { return schema.topNodeType.create(null, para(String(text || ''))); } };
+
+/* ---------- dokument → Markdown ---------- */
+// Zwykły tekst, który wygląda jak nasz znacznik („->” na początku, „<-” na końcu, wiersz „:::” albo „+++”), dostaje ukośnik,
+// żeby po ponownym wczytaniu został tekstem.
+const MARK_LINE = /^(:::|\+\+\+)/;
+const arrows = (state, node, inline, heading) => {
+  const a = node.content.size ? node.attrs.align : null, t = node.textContent;   // pusty akapit nie niesie wyrównania (i tak się nie zapisuje)
+  if (a) state.write('-> ');
+  else if (heading ? /^->/.test(t) : MARK_LINE.test(t)) state.write('\\');   // w akapicie „->” na początku zabezpiecza sam zapis Markdownu
+  inline();
+  if (a === 'center') state.write(' <-');
+  else if (a === 'right' && /[ \t]<-$/.test(state.out)) state.out = state.out.slice(0, -2) + '\\<-';
+  state.closeBlock(node);
+};
+const serializer = new MarkdownSerializer({ ...defaultMarkdownSerializer.nodes,
+  // listy zapisujemy z myślnikiem („- ”), nie z gwiazdką — tak, jak pisze się je ręcznie
+  bullet_list(state, node) { state.renderList(node, '  ', () => '- '); },
+  paragraph(state, node) { arrows(state, node, () => state.renderInline(node)); },
+  heading(state, node) { state.write(state.repeat('#', node.attrs.level) + ' '); arrows(state, node, () => state.renderInline(node, false), true); },
+  hard_break(state, node, parent, index) {
+    defaultMarkdownSerializer.nodes.hard_break(state, node, parent, index);
+    const next = index + 1 < parent.childCount ? parent.child(index + 1) : null;
+    if (next && next.isText && MARK_LINE.test(next.text)) state.write('\\');
+  },
+  columns(state, node) {
+    state.write('::: kolumny\n'); state.renderContent(node.child(0));
+    state.write('+++\n'); state.renderContent(node.child(1));
+    state.write(':::'); state.closeBlock(node);
+  },
+}, defaultMarkdownSerializer.marks);
 export const serialize = doc => serializer.serialize(doc, { tightLists: true });
 // sam tekst, bez znaczników — do listy, szukania i licznika słów
-export const plainText = md => { const d = parse(md); return d.textBetween(0, d.content.size, '\n', ' '); };
+export const plainText = text => { const d = parse(text); return d.textBetween(0, d.content.size, '\n', ' '); };
+// za fragmentem w kolumnach i za podziałem strony zawsze jest akapit, żeby dało się postawić kursor poniżej
+const needsTail = d => d.lastChild && (d.lastChild.type === N.columns || d.lastChild.type === N.horizontal_rule);
+const withTail = d => (needsTail(d) ? d.copy(d.content.addToEnd(para())) : d);
+
+/* ---------- polecenia ---------- */
+const colDepth = $pos => { for (let d = $pos.depth; d > 0; d--) if ($pos.node(d).type === N.column) return d; return 0; };
+const isEmptyCol = c => c.childCount === 1 && c.firstChild.isTextblock && c.firstChild.content.size === 0;
+// włącza i wyłącza dwie kolumny: zaznaczone akapity trafiają do lewej, prawa czeka pusta; wyłączenie zostawia całą treść
+function toggleCols(state, dispatch) {
+  const { $from, $to } = state.selection, d = colDepth($from);
+  if (d) {
+    const pos = $from.before(d - 1), node = $from.node(d - 1), a = node.child(0), b = node.child(1);
+    let content = isEmptyCol(b) ? a.content : isEmptyCol(a) ? b.content : a.content.append(b.content);
+    if (dispatch) { const tr = state.tr.replaceWith(pos, pos + node.nodeSize, content); dispatch(tr.setSelection(Selection.near(tr.doc.resolve(pos + 1))).scrollIntoView()); }
+    return true;
+  }
+  const start = $from.depth ? $from.before(1) : $from.pos, end = $to.depth ? $to.after(1) : $to.pos;
+  if (start >= end) return false;
+  let content = state.doc.slice(start, end).content;
+  while (content.childCount > 1 && content.lastChild.isTextblock && !content.lastChild.content.size) content = content.cut(0, content.size - content.lastChild.nodeSize);   // pusty akapit z końca zostaje pod kolumnami
+  let bad = false; content.forEach(n => { if (n.type === N.columns || n.type === N.horizontal_rule) bad = true; }); if (bad) return false;
+  if (dispatch) {
+    let tr = state.tr.replaceWith(start, start + content.size, N.columns.create(null, [N.column.create(null, content), N.column.create(null, para())]));
+    if (needsTail(tr.doc)) tr = tr.insert(tr.doc.content.size, para());
+    dispatch(tr.setSelection(Selection.near(tr.doc.resolve(start + content.size + 1), -1)).scrollIntoView());
+  }
+  return true;
+}
+// Tab i Shift+Tab przechodzą między lewą a prawą kolumną
+const colJump = dir => (state, dispatch) => {
+  const { $from } = state.selection, d = colDepth($from); if (!d) return false;
+  const i = $from.index(d - 1) + dir; if (i < 0 || i > 1) return false;
+  const cols = $from.node(d - 1), pos = $from.before(d - 1) + 1 + (i ? cols.child(0).nodeSize : 0);
+  if (dispatch) dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(pos + 1))).scrollIntoView());
+  return true;
+};
+function pageBreak(state, dispatch) {
+  const { $from } = state.selection; if ($from.depth !== 1 || !$from.parent.isTextblock) return false;   // tylko w zwykłym akapicie pisma
+  if (dispatch) {
+    let tr = state.tr.replaceSelectionWith(N.horizontal_rule.create());
+    if (needsTail(tr.doc)) tr = tr.insert(tr.doc.content.size, para());
+    dispatch(tr.setSelection(Selection.near(tr.doc.resolve(tr.selection.to), 1)).scrollIntoView());
+  }
+  return true;
+}
+const setAlign = a => (state, dispatch) => {
+  const { from, to } = state.selection, tr = state.tr; let n = 0;
+  state.doc.nodesBetween(from, to, (node, pos) => { if (node.type === N.paragraph || node.type === N.heading) { n++; if ((node.attrs.align || null) !== a) tr.setNodeMarkup(pos, null, { ...node.attrs, align: a }); } });
+  if (!n) return false;
+  if (dispatch) dispatch(tr);
+  return true;
+};
 
 // pisanie „**tekst**” i „*tekst*” od razu daje pogrubienie i kursywę
 // Znacznik nakładamy na istniejący zakres (łamanie wiersza, link i inne formatowanie w środku zostają), a gwiazdki usuwamy.
@@ -44,6 +194,7 @@ function markerDecos(doc) {
     if (!node.isTextblock) return;
     const $p = doc.resolve(pos), parent = $p.parent;
     if (node.type === N.heading) w(pos + 1, '#'.repeat(node.attrs.level) + ' ', -1);
+    if (node.attrs.align) { w(pos + 1, '-> ', -1); if (node.attrs.align === 'center') w(pos + 1 + node.content.size, ' <-', 1); }
     else if (parent.type === N.blockquote) w(pos + 1, '> ', -1);
     else if (parent.type === N.list_item && $p.index() === 0) {
       const list = $p.node($p.depth - 1), i = $p.index($p.depth - 1);
@@ -70,18 +221,21 @@ export function createEditor(mount, opts = {}) {
     keymap({
       ...(opts.menuUndo ? {} : { 'Mod-z': undo, 'Shift-Mod-z': redo, 'Mod-y': redo }),
       'Mod-b': toggleMark(M.strong), 'Mod-i': toggleMark(M.em),
-      'Enter': splitListItem(li), 'Tab': sinkListItem(li), 'Shift-Tab': liftListItem(li),
+      'Enter': splitListItem(li), 'Tab': chainCommands(sinkListItem(li), colJump(1)), 'Shift-Tab': chainCommands(liftListItem(li), colJump(-1)),
+      'Mod-Enter': pageBreak,
       'Shift-Enter': chainCommands(exitCode, (state, dispatch) => { if (dispatch) dispatch(state.tr.replaceSelectionWith(N.hard_break.create()).scrollIntoView()); return true; }),
     }),
     keymap(baseKeymap),
     history(),
+    // za fragmentem w kolumnach i za nową stroną na końcu pisma zawsze jest akapit — inaczej nie dałoby się nic dopisać poniżej
+    new Plugin({ appendTransaction(trs, oldState, state) { return trs.some(t => t.docChanged) && needsTail(state.doc) ? state.tr.insert(state.doc.content.size, para()) : null; } }),
     new Plugin({ props: { decorations(state) {
       const d = state.doc, empty = d.childCount === 1 && d.firstChild.isTextblock && d.firstChild.content.size === 0;
       if (empty && opts.placeholder) return DecorationSet.create(d, [Decoration.node(0, d.firstChild.nodeSize, { class: 'ph', 'data-ph': opts.placeholder() })]);
       return marks ? markerDecos(d) : null;
     } } }),
   ];
-  const fresh = md => EditorState.create({ doc: parse(md), plugins });
+  const fresh = text => EditorState.create({ doc: withTail(parse(text)), plugins });
   const view = new EditorView(mount, {
     state: fresh(''),
     attributes: { spellcheck: 'false' },
@@ -95,26 +249,29 @@ export function createEditor(mount, opts = {}) {
   const run = c => { const ok = c(view.state, view.dispatch, view); view.focus(); return ok; };
   const inside = () => { const { $from } = view.state.selection; let list = false, quote = false;
     for (let d = $from.depth; d > 0; d--) { const t = $from.node(d).type; if (t === N.bullet_list || t === N.ordered_list) list = true; if (t === N.blockquote) quote = true; }
-    return { list, quote, heading: $from.parent.type === N.heading ? $from.parent.attrs.level : 0, first: $from.depth === 1 && $from.index(0) === 0 }; };
+    return { list, quote, cols: !!colDepth($from), align: ($from.parent.attrs && $from.parent.attrs.align) || 'left', heading: $from.parent.type === N.heading ? $from.parent.attrs.level : 0, first: $from.depth === 1 && $from.index(0) === 0 }; };
   const hasMark = t => { const { from, to, empty, $from } = view.state.selection; return empty ? !!t.isInSet(view.state.storedMarks || $from.marks()) : view.state.doc.rangeHasMark(from, to, t); };
   return {
     view,
     // nowa treść = nowy stan: historia cofania zaczyna się od zera (cofnięcie nie przenosi treści między plikami)
-    set(md) { quiet = true; view.updateState(fresh(md)); quiet = false; if (opts.onState) opts.onState(); },
+    set(text) { quiet = true; view.updateState(fresh(text)); quiet = false; if (opts.onState) opts.onState(); },
     get: () => serialize(view.state.doc),
     text: () => view.state.doc.textBetween(0, view.state.doc.content.size, '\n', ' '),
     focus: () => view.focus(),
     hasFocus: () => view.hasFocus(),
     setMarks(v) { marks = !!v; mount.classList.toggle('marks', marks); view.dispatch(view.state.tr.setMeta('marks', marks)); },
     refresh() { view.dispatch(view.state.tr.setMeta('refresh', 1)); },
-    active() { const i = inside(); return { bold: hasMark(M.strong), italic: hasMark(M.em), h: !!i.heading, list: i.list, quote: i.quote }; },
+    active() { const i = inside(); return { bold: hasMark(M.strong), italic: hasMark(M.em), h: !!i.heading, list: i.list, quote: i.quote, cols: i.cols, align: i.align }; },
     cmd(name) {
       const i = inside();
       if (name === 'bold') return run(toggleMark(M.strong));
       if (name === 'italic') return run(toggleMark(M.em));
-      if (name === 'h') return run(i.heading ? setBlockType(N.paragraph) : setBlockType(N.heading, { level: i.first ? 1 : 2 }));
+      if (name === 'h') { const align = i.align === 'left' ? null : i.align; return run(i.heading ? setBlockType(N.paragraph, { align }) : setBlockType(N.heading, { level: i.first ? 1 : 2, align })); }
       if (name === 'list') return run(i.list ? liftListItem(li) : wrapInList(N.bullet_list));
       if (name === 'quote') return run(i.quote ? lift : wrapIn(N.blockquote));
+      if (name === 'cols') return run(toggleCols);
+      if (name === 'pagebreak') return run(pageBreak);
+      if (name.startsWith('align:')) { const a = name.slice(6); return run(setAlign(ALIGN.includes(a) ? a : null)); }
       if (name === 'undo') return run(undo);
       if (name === 'redo') return run(redo);
       return false;
@@ -134,6 +291,10 @@ export function createEditor(mount, opts = {}) {
       view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, at[a], at[b] + 1)).scrollIntoView());
       return true;
     },
+    // treść pisma jako HTML do podglądu wydruku i druku — bez ozdobników edytora
+    html() { const c = view.dom.cloneNode(true); for (const x of c.querySelectorAll('.mk, .ProseMirror-widget, .ProseMirror-separator')) x.remove();
+      for (const x of c.querySelectorAll('[contenteditable]')) x.removeAttribute('contenteditable'); for (const x of c.querySelectorAll('.ph')) { x.classList.remove('ph'); x.removeAttribute('data-ph'); }
+      return c.innerHTML; },
     insertText(t) { view.dispatch(view.state.tr.insertText(t)); },
     // na czas wczytywania innego pliku edytor nie przyjmuje pisania (znaki nie trafiają do nie tego pisma)
     lock(v) { locked = !!v; view.setProps({ editable: () => !locked }); },

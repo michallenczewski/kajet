@@ -28,7 +28,17 @@ Folder wybrany przez użytkownika (domyślnie `Dokumenty/Kajet`) ma dwa podfolde
 
 ## Edytor
 
-ProseMirror ze schematem z `prosemirror-markdown` (CommonMark: nagłówki, pogrubienie, kursywa, listy, cytat, łamanie wiersza, link, kod). Na ekranie widać sformatowany tekst, na dysk idzie Markdown.
+ProseMirror ze schematem z `prosemirror-markdown` (CommonMark: nagłówki, pogrubienie, kursywa, listy, cytat, łamanie wiersza, link, kod), rozszerzonym w `editor.js` o to, czego pisma potrzebują, a Markdown nie ma. Na ekranie widać sformatowany tekst, na dysk idzie zwykły tekst.
+
+Rozszerzenia (i tylko te — patrz sygnał 4):
+
+| Co | W pliku | W edytorze |
+|---|---|---|
+| fragment w dwóch kolumnach | `::: kolumny`, treść lewej, `+++`, treść prawej, `:::` | węzły `columns` > `column` × 2; tylko na najwyższym poziomie pisma; Tab przechodzi między kolumnami |
+| wyrównanie akapitu i nagłówka | `-> tekst` (do prawej), `-> tekst <-` (do środka) | atrybut `align` |
+| nowa strona | `---` (linia pozioma Markdownu) | przerywana linia „nowa strona”; Mod+Enter |
+
+Inny program pokaże te znaczniki jako zwykły tekst. Zapis ma jedną postać kanoniczną (puste wiersze wokół `+++` i `:::`), do której Kajet sprowadza plik przy pierwszej edycji.
 
 - Dwa edytory w oknie: pismo w środku i notatka obok; każdy ma własną historię cofania, zerowaną przy otwarciu innego pliku.
 - Opcja „Pokazuj znaczniki formatowania” dorysowuje szare `#`, `**`, `-`, `>` jako ozdobniki ProseMirror (widgety) — nie są częścią dokumentu.
@@ -38,7 +48,16 @@ ProseMirror ze schematem z `prosemirror-markdown` (CommonMark: nagłówki, pogru
 
 ## Wydruk i PDF
 
-Jeden arkusz `@media print` w `style.css`: widać tylko pismo, A4, marginesy 25 mm, Newsreader 12 pt, czarno na białym niezależnie od motywu. „Drukuj” to systemowe okno druku, „Zapisz jako PDF” to `printToPDF` z tym samym arkuszem. Eksportu do DOCX jeszcze nie ma (ostatni, opcjonalny punkt zakresu v1).
+Kartka ma jeden wygląd — klasę `.paper` w `style.css` (A4, marginesy 25 mm, Newsreader 12 pt, czarno na białym niezależnie od motywu) — wspólny dla podglądu wydruku, druku i PDF.
+
+- **Druk i PDF**: tuż przed drukiem `preparePrint` wkłada treść pisma (bez ozdobników edytora i pustych akapitów) do `#printRoot`; arkusz `@media print` pokazuje tylko ten element. „Drukuj” to systemowe okno druku, „Zapisz jako PDF” to `printToPDF`.
+- **Podział na strony** liczy przeglądarka, nie nasz kod: treść płynie przez kolumny CSS o wymiarach pola tekstu kartki (160 × 247 mm, klasa `.flow`), każda kolumna to jedna strona. To ten sam mechanizm łamania co w prawdziwym druku (sieroty, wdowy, nagłówek nie zostaje sam na dole, `---` wymusza nową stronę).
+- **Podgląd wydruku** rysuje każdą stronę jako kartkę z wycinkiem tego samego układu (strona *i* to układ przesunięty o *i* kolumn), pomniejszoną do szerokości okna. **Liczba stron** przy liczniku słów pochodzi z tego samego pomiaru.
+- **Numery stron** („1 / 3”) są tylko w pismach dłuższych niż jedna kartka: w podglądzie jako element kartki, w druku przez `@page { @bottom-center }` (styl `#pgnum`).
+- **Zgodność podglądu z drukiem** wymaga dwóch rzeczy w `.paper`: `text-rendering: geometricPrecision` i stałej wielkości optycznej kroju (`font-variation-settings: "opsz"`). Na „auto” ekran i druk dobierały wielkość optyczną inaczej i wiersze łamały się w innych miejscach. Sprawdzian w programie porównuje liczbę stron podglądu i PDF.
+- **Justowanie** to opcja całego programu („Justuj tekst na wydruku”), działa tylko na kartce.
+
+Eksportu do DOCX jeszcze nie ma (ostatni, opcjonalny punkt zakresu v1).
 
 ## Biblioteki
 
@@ -68,4 +87,4 @@ Zakres (pisanie, lista plików, szukanie, wydruk) Electron obsługuje w całośc
 1. **Zakres.** Prośba o integracje, szablony, bibliotekę przepisów, współpracę na żywo albo własną synchronizację — to wychodzi poza pomysł programu; najpierw rozmowa z Michałem.
 2. **Liczba plików.** Start albo powrót do okna trwa zauważalnie długo (tysiące plików, wolny dysk sieciowy) — wtedy leniwe czytanie treści albo indeks.
 3. **Wierność Markdownu.** Użytkownik edytuje te same pliki w innym programie i przeszkadza mu normalizacja zapisu — wtedy edytor trzeba by oprzeć na tekście źródłowym (np. CodeMirror), nie na dokumencie.
-4. **Układ strony.** Potrzebne są rzeczy, których Markdown nie ma (wyrównanie do prawej dla daty, stopka, numer strony, papier firmowy) — to decyzja o formacie, nie drobna poprawka.
+4. **Układ strony.** Poza Markdown wyszły już cztery rzeczy: dwie kolumny, wyrównanie, nowa strona i justowanie na wydruku (decyzja Michała, listopad 2026). To jest granica. Kolejne prośby tego rodzaju (wcięcia, rozmiar i kolor tekstu, tabele, trzy kolumny, stopka, papier firmowy) robią z Kajetu edytor układu strony — najpierw rozmowa z Michałem, nie drobna poprawka.

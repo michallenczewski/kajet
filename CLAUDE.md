@@ -24,8 +24,9 @@ Kajet to prosty edytor pism z notatkami pod ręką: piszesz w środku, a notatk�
 - Kajet nie zmienia pliku, którego użytkownik nie edytował: samo otwarcie nie zapisuje. Zapis jest atomowy (plik tymczasowy, potem podmiana) i nigdy nie tworzy pliku, którego już nie ma.
 - Treść przechodzi przez edytor bez strat: Markdown wczytany i zapisany bez zmian w tekście ma wyjść taki sam. Każda nowa możliwość formatowania dostaje przypadek w sprawdzianach.
 - Znaczniki formatowania (`#`, `**`, `-`, `>`) pokazywane na ekranie to ozdobniki — nigdy nie są częścią tekstu.
+- Poza zwykły Markdown wychodzą tylko: dwie kolumny (`::: kolumny` / `+++` / `:::`), wyrównanie (`-> tekst`, `-> tekst <-`) i nowa strona (`---`). Nie dodawaj kolejnych własnych znaczników bez rozmowy z Michałem (sygnał 4 w `ARCHITEKTURA.md`).
 - Każdy napis w interfejsie przechodzi przez `_t('…')` z polskim kluczem i ma tłumaczenie w `renderer/lang/en.js`.
-- Wydruk i PDF mają jeden wspólny arkusz (`@media print` w `renderer/style.css`): A4, ten sam krój co w edytorze.
+- Kartka ma jeden wygląd (`.paper` w `renderer/style.css`) wspólny dla podglądu wydruku, druku i PDF. Podgląd ma łamać wiersze i strony tak samo jak PDF — po każdej zmianie w `.paper` porównaj je sprawdzianem w programie.
 - Program sam sprawdza nowe wersje w wydaniach GitHuba (`releases/latest`) i szuka pliku `Kajet-<wersja>-win-x64.exe` albo `Kajet-<wersja>-mac-<arm64|x64>.dmg`. Nie zmieniaj tych nazw ani nie oznaczaj wydań jako szkic czy wersja wstępna.
 - Każda funkcja, którą da się sprawdzić bez myszy, ma polecenie w `window.kajetTest`.
 

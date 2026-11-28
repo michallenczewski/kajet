@@ -9,8 +9,10 @@ Kajet należy do rodziny małych programów razem z [Gapą](https://github.com/m
 - **Pisma i notatki** to zwykłe pliki Markdown (`.md`) w jednym folderze, który wybierasz (domyślnie `Dokumenty/Kajet`, podfoldery `Pisma` i `Notatki`). Bez bazy danych i własnego formatu: pliki otworzysz czymkolwiek i możesz trzymać w chmurze.
 - **Notatka obok**: każdą notatkę (albo inne pismo) da się otworzyć w panelu po prawej i zerkać do niej podczas pisania.
 - **Lekkie formatowanie**: nagłówki, pogrubienie, kursywa, listy, cytat. Na ekranie widać czysty tekst; w ustawieniach można włączyć szare znaczniki formatowania.
+- **To, czego potrzebują pisma**: fragment w dwóch kolumnach (nadawca i adresat, załączniki i podpis), wyrównanie do lewej, środka i prawej, nowa strona, justowanie na wydruku.
 - **Szukanie** we wszystkich pismach i notatkach naraz.
-- **Wydruk i PDF** na stronie A4, tym samym krojem co na ekranie (Newsreader).
+- **Podgląd wydruku** pokazuje pismo jako kartki A4 z prawdziwym podziałem na strony; przy liczniku słów jest liczba stron.
+- **Wydruk i PDF** na stronie A4, tym samym krojem co na ekranie (Newsreader), z numerami stron w dłuższych pismach.
 - Zapisuje samo, cofa i ponawia, ma jasny i ciemny motyw, po polsku i po angielsku.
 
 ## Skróty
@@ -20,7 +22,10 @@ Kajet należy do rodziny małych programów razem z [Gapą](https://github.com/m
 | Nowe pismo | ⌘N | Ctrl+N |
 | Nowa notatka | ⇧⌘N | Ctrl+Shift+N |
 | Szukaj we wszystkim | ⌘F | Ctrl+F |
+| Podgląd wydruku | ⇧⌘P | Ctrl+Shift+P |
 | Drukuj | ⌘P | Ctrl+P |
+| Nowa strona | ⌘Enter | Ctrl+Enter |
+| Druga kolumna | Tab | Tab |
 | Pogrubienie, kursywa | ⌘B, ⌘I | Ctrl+B, Ctrl+I |
 | Otwórz obok | ⌥ + klik na liście | Alt + klik na liście |
 

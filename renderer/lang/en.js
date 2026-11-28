@@ -2,7 +2,7 @@
 window.KAJET_EN = {
   'Pisma': 'Letters', 'Notatki': 'Notes', 'Nowe pismo': 'New letter', 'Nowa notatka': 'New note',
   'Lista pism i notatek': 'List of letters and notes', 'Zmień nazwę': 'Rename', 'Nagłówek': 'Heading', 'Pogrubienie': 'Bold', 'Kursywa': 'Italic', 'Lista': 'List', 'Cytat': 'Quote',
-  'Drukuj i zapisz jako PDF': 'Print and save as PDF', 'Notatka obok': 'Note alongside', 'Ustawienia': 'Settings', 'Otwórz w edytorze': 'Open in the editor', 'Zamknij notatkę': 'Close note',
+  'Notatka obok': 'Note alongside', 'Ustawienia': 'Settings', 'Otwórz w edytorze': 'Open in the editor', 'Zamknij notatkę': 'Close note',
   'Szukaj we wszystkim': 'Search everything', 'Otwórz obok': 'Open alongside', 'klik': 'click',
   'Zacznij pisać…': 'Start writing…', 'Pusta notatka': 'Empty note',
   'Zapisuję…': 'Saving…', 'Zapisano': 'Saved', 'Nie udało się zapisać': 'Could not save', 'Nie udało się otworzyć': 'Could not open',
@@ -24,5 +24,9 @@ window.KAJET_EN = {
   'W tekście: # i spacja robi nagłówek, - i spacja listę, > i spacja cytat.': 'While writing: # and a space makes a heading, - and a space a list, > and a space a quote.',
   'Pliku nie było już na dysku — zapisano go na nowo': 'The file was no longer on disk — it has been saved again', 'Najpierw trzeba zapisać': 'This has to be saved first',
   'Nie udało się otworzyć folderu z pismami.': 'Could not open the letters folder.', 'Wybierz inny folder…': 'Choose another folder…',
+  'Dwie kolumny': 'Two columns', 'Wyrównanie': 'Alignment', 'Do lewej': 'Align left', 'Do środka': 'Centre', 'Do prawej': 'Align right', 'nowa strona': 'new page',
+  'Podgląd wydruku, druk i PDF': 'Print preview, print and PDF', 'Podgląd wydruku': 'Print preview', 'Wróć do pisania': 'Back to writing', 'Wstaw nową stronę': 'Insert a new page',
+  'Nową stronę wstawisz w zwykłym akapicie pisma': 'A new page can be inserted in an ordinary paragraph', 'Justuj tekst na wydruku': 'Justify text in print',
+  'strona': 'page', 'strony': 'pages', 'stron': 'pages', 'Nowa strona': 'New page', 'Przejście do drugiej kolumny': 'Move to the other column',
   'Otwórz': 'Open', 'Zamknij notatkę obok': 'Close the note alongside', 'Zmień nazwę…': 'Rename…', 'Pokaż w Finderze': 'Show in Finder', 'Pokaż w Eksploratorze': 'Show in Explorer', 'Przenieś do kosza': 'Move to Trash',
 };

@@ -53,8 +53,20 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(out, 'okno.png'), (await w.webContents.capturePage()).toPNG());
     await js('kajetTest.theme("dark")'); await new Promise(r => setTimeout(r, 400));
     fs.writeFileSync(path.join(out, 'okno-ciemne.png'), (await w.webContents.capturePage()).toPNG());
+    // długie pismo z kolumnami, wyrównaniem i nową stroną: liczba stron w podglądzie = liczba stron w prawdziwym PDF
+    const LONG = '::: kolumny\nAnna Nowak\\\nul. Zielna 14 m. 23\n\n+++\n-> Warszawa, 27 listopada 2026\n\nZarząd Wspólnoty Mieszkaniowej\n\n:::\n\n# -> Wniosek o naprawę oświetlenia <-\n\n' +
+      Array.from({ length: 34 }, (x, i) => 'Akapit numer ' + (i + 1) + '. Zwracam się z prośbą o pilną naprawę oświetlenia na klatce schodowej B, bo od trzech tygodni na półpiętrach nie działa żadna lampa, a wieczorem schody są zupełnie ciemne.').join('\n\n') +
+      '\n\n---\n\n## Załącznik\n\n- zdjęcia klatki\n- wykaz zgłoszeń\n\n::: kolumny\nZałączniki: 2\n\n+++\nZ poważaniem\\\nAnna Nowak\n\n:::';
+    fs.writeFileSync(path.join(data, 'Pisma', 'Długie.md'), LONG); await js('kajetTest.reload()'); await js('kajetTest.open("pisma", "Długie")');
+    ok(await js('kajetTest.md()') === LONG, 'pismo z kolumnami, wyrównaniem i nową stroną przechodzi przez edytor bez zmian');
+    const pages = await js('document.fonts.ready.then(() => kajetTest.pages())');
+    await js('kajetTest.preview(true)'); await new Promise(r => setTimeout(r, 400));
+    fs.writeFileSync(path.join(out, 'podglad.png'), (await w.webContents.capturePage()).toPNG());
+    await js('kajetTest.preview(false)'); await js('kajetTest.preparePrint()');
     const pdf = await w.webContents.printToPDF({ pageSize: 'A4', printBackground: false, preferCSSPageSize: true });
     fs.writeFileSync(path.join(out, 'proba.pdf'), pdf); ok(pdf.length > 5000, 'PDF się tworzy');
+    const pdfPages = (pdf.toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g) || []).length;
+    ok(pages >= 3 && pdfPages === pages, 'podgląd i PDF mają tyle samo stron, podgląd: ' + pages + ', PDF: ' + pdfPages);
     await js('kajetTest.theme("system")');
   } catch (err) { bad.push('wyjątek: ' + (err && err.stack || err)); }
   console.log(bad.length ? 'NIE PRZESZŁO:\n  ' + bad.join('\n  ') : 'W porządku.');

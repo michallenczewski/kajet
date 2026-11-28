@@ -177,10 +177,12 @@ function layout() {
   document.body.classList.toggle('nonote', !side.doc);
   $('#noteBtn').setAttribute('aria-pressed', !!side.doc);
   $('#noteName').textContent = side.doc ? side.doc.name : '';
-  for (const b of document.querySelectorAll('.fmt .ib, #outBtn')) b.disabled = !d && !(side.doc && b.dataset.cmd);
+  for (const b of document.querySelectorAll('.fmt .ib')) b.disabled = !d && !side.doc;
+  $('#outBtn').disabled = !d;
   document.title = d ? d.name + ' — Kajet' : 'Kajet';
   store.set('cur', main.doc); store.set('beside', side.doc);
   renderLists(); count(); syncFmt();
+  if (document.body.classList.contains('preview')) { if (d) renderPreview(); else setPreview(false); }
 }
 async function openMain(d, q) {
   if (d && same(d, side.doc)) { await side.flush(); if (side.dirty) return false; side.drop(); }
@@ -206,7 +208,7 @@ async function toggleBeside() {
   return openBeside(pick);
 }
 async function newDoc(kind, base) {
-  gen++; const d = await api.docNew(kind, base || _t(NEW[kind]), '');
+  setPreview(false); gen++; const d = await api.docNew(kind, base || _t(NEW[kind]), '');
   docs.push(d);
   if (await openMain(d)) { if (base) main.ed.focus(); else startRename(); }
   return d;
@@ -253,18 +255,75 @@ $('#docIn').addEventListener('blur', () => endRename(true));
 /* ---------- formatowanie i licznik ---------- */
 function syncFmt() {
   const p = activePane && activePane.doc ? activePane : main, a = p.doc ? p.ed.active() : {};
-  for (const b of document.querySelectorAll('.fmt .ib')) b.setAttribute('aria-pressed', !!a[b.dataset.cmd]);
+  for (const b of document.querySelectorAll('.fmt .ib[data-cmd]')) b.setAttribute('aria-pressed', !!a[b.dataset.cmd]);
 }
-for (const b of document.querySelectorAll('.fmt .ib')) {
+for (const b of document.querySelectorAll('.fmt .ib[data-cmd]')) {
   b.addEventListener('mousedown', e => e.preventDefault());   // przycisk nie zabiera kursora z tekstu
   b.onclick = () => { const p = activePane && activePane.doc ? activePane : main; if (!p.doc) return; zagraj(b, p.ed.cmd(b.dataset.cmd) ? 'tak' : 'nie'); syncFmt(); };
 }
+$('#alignBtn').addEventListener('mousedown', e => e.preventDefault());
+$('#alignBtn').onclick = () => toggleMenu($('#alignBtn'), () => {
+  const p = activePane && activePane.doc ? activePane : main, cur = p.doc ? p.ed.active().align : 'left';
+  return [['left', 'Do lewej'], ['center', 'Do środka'], ['right', 'Do prawej']].map(([a, n]) => [_t(n), () => p.doc && p.ed.cmd('align:' + a), cur === a ? '✓' : '']);
+});
 function plural(n, one, few, many) { if (_lang !== 'pl') return n === 1 ? one : many; return n === 1 ? one : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? few : many; }
+let pages = 0, pagesFor = null, pagesT = 0;
 function count() {
   if (!main.doc) { $('#count').textContent = ''; return; }
   const w = (main.ed.text().match(/[\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*/gu) || []).length;
-  $('#count').textContent = w + ' ' + _t(plural(w, 'słowo', 'słowa', 'słów'));
+  $('#count').textContent = w + ' ' + _t(plural(w, 'słowo', 'słowa', 'słów')) + (pages && pagesFor === main.doc ? ' · ' + pages + ' ' + _t(plural(pages, 'strona', 'strony', 'stron')) : '');
+  // liczba stron liczy się chwilę po ostatniej zmianie (wymaga ułożenia całego pisma na kartkach)
+  clearTimeout(pagesT); pagesT = setTimeout(() => { if (!main.doc) return; const n = countPages(paperHtml()); if (n !== pages || pagesFor !== main.doc) { pages = n; pagesFor = main.doc; count(); } }, pagesFor === main.doc ? 500 : 30);
 }
+
+/* ---------- kartki: podział na strony, podgląd wydruku, druk ---------- */
+// Pole tekstu kartki A4 z marginesem 25 mm to 160 × 247 mm. Podział na strony liczy przeglądarka: treść płynie przez kolumny
+// tej wielkości (.flow w style.css), każda kolumna to jedna strona — z tymi samymi zasadami łamania co prawdziwy wydruk.
+const MM = 96 / 25.4, PAGE_W = 160 * MM, PAGE_GAP = 40 * MM;
+function paperHtml() {
+  const t = document.createElement('div'); t.innerHTML = main.ed.html();
+  for (const p of t.querySelectorAll('p')) if (!p.textContent.trim() && !p.querySelector('img')) p.remove();   // pusty akapit nie zapisuje się w pliku, więc i nie drukuje
+  return t.innerHTML;
+}
+function makeFlow(html, flow) { const f = document.createElement('div'); f.className = 'sheet paper' + (flow ? ' flow' : ''); f.innerHTML = html; return f; }
+function countPages(html) {
+  const m = $('#measure'); m.textContent = ''; const f = makeFlow(html, true); m.appendChild(f);
+  const n = Math.max(1, Math.round((f.scrollWidth + PAGE_GAP) / (PAGE_W + PAGE_GAP))); m.textContent = ''; return n;
+}
+function renderPreview() {
+  const desk = $('#desk'), html = paperHtml(), n = countPages(html), top = desk.scrollTop;
+  const s = Math.max(.2, Math.min(1, (desk.clientWidth - 48) / (210 * MM)));
+  desk.textContent = '';
+  for (let i = 0; i < n; i++) {
+    const wrap = document.createElement('div'); wrap.className = 'pwrap'; wrap.style.width = 210 * MM * s + 'px'; wrap.style.height = 297 * MM * s + 'px';
+    const page = document.createElement('div'); page.className = 'page'; page.style.transform = 'scale(' + s + ')';
+    const view = document.createElement('div'); view.className = 'pview';
+    const f = makeFlow(html, true); f.style.transform = 'translateX(' + -i * (PAGE_W + PAGE_GAP) + 'px)';
+    view.appendChild(f); page.appendChild(view);
+    if (n > 1) { const nr = document.createElement('div'); nr.className = 'nr'; nr.textContent = (i + 1) + ' / ' + n; page.appendChild(nr); }
+    wrap.appendChild(page); desk.appendChild(wrap);
+  }
+  desk.scrollTop = top; pages = n; pagesFor = main.doc;
+  $('#pages').textContent = n + ' ' + _t(plural(n, 'strona', 'strony', 'stron'));
+}
+function setPreview(v) {
+  v = !!v && !!main.doc; if (v === document.body.classList.contains('preview')) return v;
+  closeMenu(); if (v) main.flush();
+  document.body.classList.toggle('preview', v);
+  if (v) { $('#desk').scrollTop = 0; renderPreview(); } else main.ed.focus();
+  return v;
+}
+let resizeT = 0;
+addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (document.body.classList.contains('preview')) renderPreview(); }, 150); });
+// kartka do druku: ta sama treść i ten sam wygląd co w podglądzie; numery stron tylko w pismach dłuższych niż jedna kartka
+function preparePrint() {
+  if (!main.doc) return;
+  const html = paperHtml(), n = countPages(html), r = $('#printRoot');
+  r.textContent = ''; r.appendChild(makeFlow(html, false));
+  let st = $('#pgnum'); if (!st) { st = document.createElement('style'); st.id = 'pgnum'; document.head.appendChild(st); }
+  st.textContent = n > 1 ? '@page{@bottom-center{content:counter(page) " / " counter(pages);font:9pt Newsreader,Georgia,serif;color:#666}}' : '';
+}
+addEventListener('beforeprint', preparePrint);
 
 /* ---------- menu (górna krawędź: góra obszaru roboczego + 12 px — wytyczne-uklad-i-przyciski, punkt 2) ---------- */
 const POP_GAP = 12;
@@ -302,6 +361,7 @@ function applyTheme() {
 }
 function setThemeMode(m) { store.set('theme', m); applyTheme(); }
 sysDark.addEventListener('change', applyTheme);
+function setJust(v) { store.set('just', !!v); root.classList.toggle('just', !!v); pagesFor = null; count(); if (document.body.classList.contains('preview')) renderPreview(); }
 function setMarks(v) { store.set('marks', !!v); main.ed.setMarks(v); side.ed.setMarks(v); }
 
 /* ---------- ustawienia i aktualizacje (WYTYCZNE_INTERAKCJE, punkt 8) ---------- */
@@ -323,6 +383,7 @@ function settingsRows() {
     [_t('Skróty klawiszowe'), () => toggleKeys(true), '?'],
     '-',
     [_t('Pokazuj znaczniki formatowania'), () => setMarks(!marks), marks ? '✓' : ''],
+    [_t('Justuj tekst na wydruku'), () => setJust(!store.get('just', false)), store.get('just', false) ? '✓' : ''],
     [_t('Zmień folder z pismami…'), chooseDir],
     [_t(isMac ? 'Pokaż folder w Finderze' : 'Pokaż folder w Eksploratorze'), () => api.docReveal()],
     '-',
@@ -359,16 +420,20 @@ $('#folder').onclick = () => api.docReveal();
 $('#dirBtn').onclick = chooseDir;
 
 /* ---------- wydruk i PDF ---------- */
-async function printDoc() { if (!main.doc) return; await main.flush(); await api.print(); }
+async function printDoc() { if (!main.doc) return; await main.flush(); preparePrint(); await api.print(); }
 async function pdfDoc() {
-  if (!main.doc) return; await main.flush();
+  if (!main.doc) return; await main.flush(); preparePrint();
   try { const f = await api.pdf(main.doc.name, _t('Zapisz jako PDF')); if (f) tip(_t('Zapisano PDF') + ': ' + f.split(/[\\/]/).pop()); }
   catch (err) { tip(_t('Nie udało się zapisać PDF')); }
 }
-$('#outBtn').onclick = () => toggleMenu($('#outBtn'), () => [[_t('Drukuj…'), printDoc, fmtKey('mod+P')], [_t('Zapisz jako PDF…'), pdfDoc]]);
+$('#outBtn').onclick = () => toggleMenu($('#outBtn'), () => [
+  [_t('Podgląd wydruku'), () => setPreview(true), fmtKey('mod+shift+P')], '-',
+  [_t('Wstaw nową stronę'), () => { if (!main.ed.cmd('pagebreak')) tip(_t('Nową stronę wstawisz w zwykłym akapicie pisma')); }, fmtKey('mod+Enter')], '-',
+  [_t('Drukuj…'), printDoc, fmtKey('mod+P')], [_t('Zapisz jako PDF…'), pdfDoc]]);
+$('#pvPrint').onclick = printDoc; $('#pvPdf').onclick = pdfDoc; $('#pvBack').onclick = () => setPreview(false);
 
 /* ---------- skróty ---------- */
-const KEYS = [['Nowe pismo', 'mod+N'], ['Nowa notatka', 'mod+shift+N'], ['Szukaj we wszystkim', 'mod+F'], ['Drukuj…', 'mod+P'], ['Pogrubienie', 'mod+B'], ['Kursywa', 'mod+I'],
+const KEYS = [['Nowe pismo', 'mod+N'], ['Nowa notatka', 'mod+shift+N'], ['Szukaj we wszystkim', 'mod+F'], ['Podgląd wydruku', 'mod+shift+P'], ['Drukuj…', 'mod+P'], ['Nowa strona', 'mod+Enter'], ['Przejście do drugiej kolumny', 'Tab'], ['Pogrubienie', 'mod+B'], ['Kursywa', 'mod+I'],
   ['Cofnij', 'mod+Z'], ['Ponów', 'mod+shift+Z'], ['Nowy wiersz w tym samym akapicie', 'shift+Enter'], ['Otwórz obok', 'alt+klik'], ['Skróty klawiszowe', '?']];
 function toggleKeys(v) {
   const k = $('#keys'); if (v === undefined) v = k.hidden; k.hidden = !v; if (!v) return;
@@ -381,15 +446,18 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (!$('#menu').hidden) return closeMenu();
     if (!$('#keys').hidden) { $('#keys').hidden = true; return; }
+    if (document.activeElement === $('#docIn')) return;   // Esc w polu nazwy obsługuje samo pole
+    if (document.body.classList.contains('preview')) return setPreview(false);
     if (document.activeElement === $('#q')) { $('#q').value = ''; renderLists(); main.ed.focus(); }
     return;
   }
   if (mod && !e.altKey && k === 'n') { e.preventDefault(); if (!e.repeat && !dirErr) newDoc(e.shiftKey ? 'notatki' : 'pisma'); }
   else if (mod && !e.altKey && !e.shiftKey && k === 'f') { e.preventDefault(); if (document.body.classList.contains('noside')) toggleSide(true); $('#q').focus(); $('#q').select(); }
-  else if (mod && !e.altKey && !e.shiftKey && k === 'p') { e.preventDefault(); printDoc(); }
+  else if (mod && !e.altKey && k === 'p') { e.preventDefault(); if (e.repeat) return; if (e.shiftKey) setPreview(!document.body.classList.contains('preview')); else printDoc(); }
   else if (e.key === '?' && !mod && !typing()) { e.preventDefault(); toggleKeys(); }
 }, true);
-api.onMenuCmd(c => { const a = document.activeElement; if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) document.execCommand(c); else (activePane && activePane.doc ? activePane : main).ed.cmd(c); });
+api.onMenuCmd(c => { if (document.body.classList.contains('preview')) return;   // w podglądzie wydruku edytora nie widać, więc nic go nie zmienia
+  const a = document.activeElement; if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) document.execCommand(c); else (activePane && activePane.doc ? activePane : main).ed.cmd(c); });
 
 /* ---------- lista: kliknięcia, szukanie, menu wiersza ---------- */
 function toggleSide(v) { const off = v === undefined ? !document.body.classList.contains('noside') : !v; document.body.classList.toggle('noside', off); $('#sideBtn').setAttribute('aria-pressed', !off); store.set('side', !off); }
@@ -456,6 +524,7 @@ addEventListener('focus', async () => { if (refreshing) return; refreshing = tru
 applyTheme();
 toggleSide(store.get('side', true));
 setMarks(store.get('marks', false));
+root.classList.toggle('just', store.get('just', false));
 const ready = start().then(() => { if (main.doc) main.ed.focus(); });
 
 /* ---------- polecenia do testów (umiejętność `test-w-przegladarce`) ---------- */
@@ -468,6 +537,7 @@ window.kajetTest = {
   rename: async to => { startRename(); $('#docIn').value = to; await endRename(true); return main.doc && main.doc.name; },
   trash: (kind, name) => trashDoc(row({ kind, name })),
   set: md => { main.ed.set(md); }, md: () => main.ed.get(), text: () => main.ed.text(), besideMd: () => side.ed.get(), find: q => main.ed.find(q) && main.ed.selection(), typeKeys: t => main.ed.typeKeys(t),
+  preview: v => setPreview(v), pages: () => countPages(paperHtml()), just: v => setJust(v), preparePrint,
   type: t => { main.ed.focus(); main.ed.insertText(t); }, cmd: c => main.ed.cmd(c), selectAll: () => main.ed.selectAll(),
   search: q => { $('#q').value = q; renderLists(); return [...document.querySelectorAll('#lists li[data-name]')].map(li => li.dataset.kind + '/' + li.dataset.name); },
   theme: m => setThemeMode(m), marks: v => setMarks(v), side: v => toggleSide(v), settings: () => showMenu(settingsRows(), $('#setBtn')), keys: v => toggleKeys(v),
@@ -513,6 +583,43 @@ window.kajetTest = {
     main.ed.set('x'); main.ed.end(); main.ed.typeKeys(' a -- b...'); ok(main.ed.get() === 'x a – b…', 'dwa myślniki dają półpauzę, trzy kropki wielokropek, jest: ' + main.ed.get());
     // 9. szukanie w piśmie znajduje frazę także przez granicę formatowania
     main.ed.set('z prośbą o **pilną naprawę** światła\n\ndrugi akapit'); ok(main.ed.find('o pilną naprawę') && main.ed.selection() === 'o pilną naprawę', 'szukana fraza zaznacza się mimo pogrubienia w środku, jest: ' + main.ed.selection());
+    // 10. dwie kolumny, wyrównanie i nowa strona: zapis w pliku bez strat
+    for (const md of ['::: kolumny\nlewa\n\n+++\nprawa\n\n:::\n\npo', 'przed\n\n::: kolumny\nA\n\n+++\nB\n\n:::', '-> do prawej', '-> do środka <-', '# -> Tytuł <-', 'a\n\n---\n\nb', '\\-> strzałka w zwykłym tekście'])
+      { main.ed.set(md); ok(main.ed.get() === md, 'zapis zmienia się po przejściu przez edytor: ' + JSON.stringify(md) + ' → ' + JSON.stringify(main.ed.get())); }
+    main.ed.set('::: kolumny\nA\n+++\nB\n:::'); ok($('#ed .cols') && $('#ed .cols').children.length === 2 && $('#ed .cols').nextElementSibling, 'fragment w kolumnach ma dwie kolumny i akapit pod spodem');
+    main.ed.set('a\n\nb'); main.ed.start(); ok(main.ed.cmd('cols') && main.ed.get() === '::: kolumny\na\n\n+++\n\n:::\n\nb' && main.ed.active().cols, 'przycisk kolumn obejmuje akapit, jest: ' + JSON.stringify(main.ed.get()));
+    ok(main.ed.cmd('cols') && main.ed.get() === 'a\n\nb', 'drugie naciśnięcie zdejmuje kolumny i zostawia treść, jest: ' + JSON.stringify(main.ed.get()));
+    main.ed.set('x'); main.ed.cmd('align:right'); ok(main.ed.get() === '-> x' && main.ed.active().align === 'right', 'wyrównanie do prawej zapisuje się jako „-> ”'); main.ed.cmd('align:center'); ok(main.ed.get() === '-> x <-', 'wyrównanie do środka zapisuje się jako „-> … <-”');
+    main.ed.cmd('align:left'); ok(main.ed.get() === 'x', 'powrót do lewej zdejmuje strzałki');
+    main.ed.set('a'); main.ed.end(); ok(main.ed.cmd('pagebreak') && main.ed.get() === 'a\n\n---', 'nowa strona zapisuje się jako linia pozioma, jest: ' + JSON.stringify(main.ed.get()));
+    // 10a. zwykły tekst, który wygląda jak znacznik, zostaje tekstem; puste wyrównane akapity nie zostawiają strzałek
+    const keeps = (label, build) => { build(); const a = main.ed.get(), t1 = main.ed.text(); main.ed.set(a); ok(main.ed.get() === a && main.ed.text() === t1, label + ' — po zapisie i wczytaniu treść jest inna: ' + JSON.stringify(a) + ' → ' + JSON.stringify(main.ed.get())); return a; };
+    ok(keeps('pusty akapit do prawej', () => { main.ed.set(''); main.ed.cmd('align:right'); }) === '', 'pusty wyrównany akapit nie zapisuje strzałki');
+    keeps('akapit „:::” w kolumnie', () => { main.ed.set('::: kolumny\na\n\n+++\nb\n\n:::'); main.ed.start(); main.ed.end(); main.ed.set('::: kolumny\na\n\n\\:::\n\n+++\nb\n\n:::'); });
+    ok(main.ed.get().endsWith('+++\nb\n\n:::') && $('#ed .cols .col:last-child').textContent === 'b', 'tekst „:::” w lewej kolumnie nie urywa kolumn');
+    keeps('akapity „::: kolumny”, „+++”', () => { main.ed.set('x'); main.ed.end(); main.ed.insertText(' '); main.ed.set('\\::: kolumny\n\na\n\n\\+++\n\n\\:::'); });
+    ok(!$('#ed .cols'), 'zwykłe akapity „::: kolumny” i „:::” nie stają się kolumnami');
+    keeps('nagłówek zaczynający się od strzałki', () => main.ed.set('# \\-> Uwaga')); ok($('#ed h1').textContent === '-> Uwaga' && !main.ed.active().cols, 'nagłówek „-> Uwaga” zachowuje strzałkę');
+    keeps('akapit do prawej zakończony „<-”', () => { main.ed.set('a <-'); main.ed.cmd('align:right'); }); ok(main.ed.active().align === 'right' && main.ed.text().trim() === 'a <-', 'akapit do prawej z „<-” na końcu zostaje do prawej, jest: ' + main.ed.get());
+    main.ed.set('::: kolumny\n```\n:::\n+++\n```\n\n+++\nb\n\n:::'); ok($('#ed .cols pre') && $('#ed .cols .col:last-child').textContent === 'b', 'znaczniki w bloku kodu w kolumnie nie dzielą kolumn');
+    // 10b. polecenia: kolumny po „zaznacz wszystko”, nagłówek zachowuje wyrównanie, pod kolumnami zawsze da się pisać
+    main.ed.set('a\n\nb'); main.ed.selectAll(); ok(main.ed.cmd('cols') && main.ed.get() === '::: kolumny\na\n\nb\n\n+++\n\n:::', 'kolumny po zaznaczeniu całego pisma, jest: ' + JSON.stringify(main.ed.get()));
+    main.ed.set('x'); main.ed.cmd('align:center'); main.ed.cmd('h'); ok(main.ed.get() === '# -> x <-', 'nagłówek zachowuje wyrównanie, jest: ' + main.ed.get());
+    main.ed.set('a'); main.ed.cmd('cols'); ok($('#ed .cols').nextElementSibling && $('#ed .cols').nextElementSibling.tagName === 'P', 'pod nowymi kolumnami na końcu pisma jest akapit');
+    // 10c. w podglądzie wydruku nowe pismo wychodzi z podglądu
+    main.ed.set('a'); setPreview(true); const tmp = await newDoc('pisma', 'Sprawdzian z podglądu'); ok(!document.body.classList.contains('preview'), 'nowe pismo zamyka podgląd wydruku'); await trashDoc(row(tmp)); await openMain(row({ kind: 'pisma', name: n2 }));
+    // 11. podział na strony i podgląd wydruku
+    main.ed.set('x'.repeat(400)); ok(countPages(paperHtml()) === 1, 'bardzo długie słowo nie zawyża liczby stron');
+    await document.fonts.ready;
+    main.ed.set('a\n\nb'); ok(countPages(paperHtml()) === 1, 'krótkie pismo ma jedną stronę');
+    main.ed.set('a\n\n---\n\nb'); ok(countPages(paperHtml()) === 2, 'nowa strona dzieli pismo na dwie kartki');
+    main.ed.set(Array.from({ length: 60 }, (x, i) => 'Akapit numer ' + i + ' z dość długim tekstem, który zajmuje więcej niż jeden wiersz na kartce formatu A4.').join('\n\n'));
+    const np = countPages(paperHtml()); ok(np >= 3 && np <= 5, 'długie pismo dzieli się na kilka stron, jest: ' + np);
+    ok(setPreview(true) && document.querySelectorAll('#desk .page').length === np && $('#desk .nr').textContent === '1 / ' + np && getComputedStyle($('#scroll')).display === 'none', 'podgląd wydruku pokazuje tyle kartek, ile stron, z numerami');
+    const pg = $('#desk .page').getBoundingClientRect(); ok(Math.abs(pg.height / pg.width - 297 / 210) < .01, 'kartka w podglądzie ma proporcje A4');
+    setPreview(false); ok(!document.body.classList.contains('preview') && getComputedStyle($('#desk')).display === 'none', 'wyjście z podglądu wraca do pisania');
+    preparePrint(); ok($('#printRoot .paper') && $('#pgnum').textContent.includes('counter(page)'), 'kartka do druku jest przygotowana, z numerami stron');
+    main.ed.set('a'); preparePrint(); ok(!$('#pgnum').textContent, 'jednostronicowe pismo drukuje się bez numeru strony');
     main.ed.set(''); main.dirty = false;
     // sprzątanie
     await trashDoc(row({ kind: 'notatki', name: n.name })); await trashDoc(row({ kind: 'pisma', name: n2 }));
