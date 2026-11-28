@@ -155,8 +155,14 @@ main{grid-row:2;grid-column:2;min-width:0;min-height:0;position:relative;display
 .sheet{font-family:var(--serif);font-size:19px;line-height:1.6;color:var(--ink);font-optical-sizing:auto;font-variant-numeric:oldstyle-nums;
   max-width:calc(58ch + 112px);margin:0 auto;user-select:text;-webkit-user-select:text;cursor:text}
 /* z vendor/prosemirror/prosemirror.css — to, czego edytor potrzebuje do działania */
-.ProseMirror{position:relative;word-wrap:break-word;white-space:pre-wrap;white-space:break-spaces;font-variant-ligatures:common-ligatures;outline:0;caret-color:var(--accent);
+.ProseMirror{position:relative;word-wrap:break-word;white-space:pre-wrap;white-space:break-spaces;font-variant-ligatures:common-ligatures;outline:0;caret-color:transparent;
   padding:36px 56px 45vh;min-height:calc(100vh - 54px);text-wrap:pretty}
+/* własny kursor edytora (editor.js): grubszy od systemowego, w kolorze akcentu, miga jak kursor w logo */
+.sheet{position:relative}
+.sheet .caret{position:absolute;display:none;width:3px;border-radius:1px;background:var(--accent);pointer-events:none;z-index:2}
+.sheet .caret.blink{animation:kursor 1.1s steps(1) infinite}
+@keyframes kursor{0%,54%{opacity:1}55%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.sheet .caret.blink{animation:none}}
 .ProseMirror-hideselection *::selection{background:transparent}
 .ProseMirror-hideselection{caret-color:transparent}
 .ProseMirror-selectednode{outline:2px solid var(--accent)}
@@ -226,6 +232,8 @@ kbd.k{font:500 11px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans
 .sheet .cols{display:grid;grid-template-columns:1fr 1fr;gap:0 2em;margin:0 0 .8em;position:relative}
 .sheet .col{min-width:0}
 .sheet .col>:last-child{margin-bottom:0}
+/* jedna część: tekst sam przelewa się z lewej kolumny do prawej, wyrównany do równej wysokości */
+.sheet .col:only-child{grid-column:1 / -1;column-count:2;column-gap:2em;column-fill:balance}
 /* cienka przerywana kreska między kolumnami — tylko gdy kursor jest w środku albo nad fragmentem; na kartce jej nie ma */
 .sheet .cols::before{content:"";position:absolute;left:50%;top:2px;bottom:2px;border-left:1px dashed var(--line);opacity:0;transition:opacity .15s;pointer-events:none}
 .sheet .cols:hover::before,.sheet .cols:focus-within::before{opacity:1}
@@ -243,11 +251,14 @@ kbd.k{font:500 11px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans
 .paper h2{font-variation-settings:"opsz" 15}
 .paper p,.paper li,.paper blockquote{orphans:2;widows:2}
 .paper .cols::before{display:none}
+/* porcje przelewających się kolumn (flowColumns w app.js): każda mieści się na jednej stronie, kolejna zaczyna następną */
+.paper .cols.chunk{break-inside:avoid}
+.paper .cols.colnext{break-before:page}
 .paper .pb{display:block;height:0;margin:0;overflow:hidden;visibility:hidden;break-before:page}
 .just .paper p:not(.a-right):not(.a-center),.just .paper li{text-align:justify;hyphens:auto}
 /* podział na strony liczy przeglądarka: treść płynie przez kolumny o wymiarach pola tekstu kartki, każda kolumna to jedna strona */
 .flow{width:160mm;height:247mm;column-width:160mm;column-gap:40mm;column-fill:auto}
-.flow .pb{break-before:column}
+.flow .pb,.flow .cols.colnext{break-before:column}
 #measure{position:absolute;left:-99999px;top:0;visibility:hidden;pointer-events:none}
 #printRoot{display:none}
 

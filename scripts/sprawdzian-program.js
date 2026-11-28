@@ -48,6 +48,16 @@ app.whenReady().then(async () => {
     // plik znika z dysku, a w oknie są zmiany: tekst zostaje zapisany na nowo
     fs.unlinkSync(path.join(data, 'Pisma', 'Dwie  spacje.md')); await js('kajetTest.type("ratunek ")'); ok(await js('kajetTest.flush()'), 'zapis po zniknięciu pliku się udaje');
     ok(fs.readFileSync(path.join(data, 'Pisma', (await js('kajetTest.state()')).cur.name + '.md'), 'utf8').includes('ratunek'), 'tekst pisma, którego plik zniknął, trafia do nowego pliku');
+    // kolumny z tekstem, który sam się przelewa, także przez granicę kartki: podgląd i PDF mają tyle samo stron
+    const FLOWDOC = '# Regulamin\n\n' + Array.from({ length: 6 }, (x, i) => 'Wstęp ' + (i + 1) + '. Zwracam się z prośbą o pilną naprawę oświetlenia na klatce schodowej B, bo od trzech tygodni nie działa żadna lampa.').join('\n\n') +
+      '\n\n::: kolumny\n' + Array.from({ length: 40 }, (x, i) => 'Punkt ' + (i + 1) + '. Mieszkańcy zgłaszają awarie administratorowi, a ten usuwa je niezwłocznie po zgłoszeniu i informuje o terminie.').join('\n\n') + '\n\n:::\n\nZakończenie pisma.';
+    fs.writeFileSync(path.join(data, 'Pisma', 'Płynące.md'), FLOWDOC); await js('kajetTest.reload()'); await js('kajetTest.open("pisma", "Płynące")');
+    ok(await js('kajetTest.md()') === FLOWDOC, 'pismo z płynącymi kolumnami przechodzi przez edytor bez zmian');
+    const fp = await js('document.fonts.ready.then(() => kajetTest.pages())'); await js('kajetTest.preview(true)'); await new Promise(r => setTimeout(r, 400));
+    fs.writeFileSync(path.join(out, 'podglad-kolumny.png'), (await w.webContents.capturePage()).toPNG()); await js('kajetTest.preview(false)'); await js('kajetTest.preparePrint()');
+    const fpdf = await w.webContents.printToPDF({ pageSize: 'A4', printBackground: false, preferCSSPageSize: true }); fs.writeFileSync(path.join(out, 'proba-kolumny.pdf'), fpdf);
+    const fpp = (fpdf.toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g) || []).length;
+    ok(fp >= 2 && fpp === fp, 'płynące kolumny: podgląd i PDF mają tyle samo stron, podgląd: ' + fp + ', PDF: ' + fpp);
     // prawdziwy plik Worda: na Macu robi go systemowy textutil (spakowany, z własnymi stylami) — treść ma przejść w całości
     if (process.platform === 'darwin') {
       const html = path.join(out, 'wzor.html'), docx = path.join(out, 'wzor.docx');
@@ -61,6 +71,7 @@ app.whenReady().then(async () => {
     }
     // zrzut okna i próbny PDF (ten sam arkusz druku co „Zapisz jako PDF”)
     await js('kajetTest.open("pisma", "Wniosek")'); await new Promise(r => setTimeout(r, 400));
+    await js('kajetTest.type("")'); await new Promise(r => setTimeout(r, 150));
     fs.writeFileSync(path.join(out, 'okno.png'), (await w.webContents.capturePage()).toPNG());
     await js('kajetTest.theme("dark")'); await new Promise(r => setTimeout(r, 400));
     fs.writeFileSync(path.join(out, 'okno-ciemne.png'), (await w.webContents.capturePage()).toPNG());

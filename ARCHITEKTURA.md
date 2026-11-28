@@ -36,12 +36,14 @@ Rozszerzenia (i tylko te — patrz sygnał 4):
 
 | Co | W pliku | W edytorze |
 |---|---|---|
-| fragment w dwóch kolumnach | `::: kolumny`, treść lewej, `+++`, treść prawej, `:::` | węzły `columns` > `column` × 2; tylko na najwyższym poziomie pisma; Tab przechodzi między kolumnami |
+| fragment w dwóch kolumnach, tekst sam się przelewa | `::: kolumny`, treść, `:::` | węzeł `columns` z jedną częścią `column`; tylko na najwyższym poziomie pisma |
+| to samo z ręcznym podziałem | `::: kolumny`, treść lewej, `+++`, treść prawej, `:::` | `columns` z dwiema częściami; Mod+Enter dzieli w miejscu kursora, Backspace na początku prawej skleja, Tab przechodzi między kolumnami |
 | wyrównanie akapitu i nagłówka | `-> tekst` (do prawej), `-> tekst <-` (do środka) | atrybut `align` |
 | nowa strona | `---` (linia pozioma Markdownu) | przerywana linia „nowa strona”; Mod+Enter |
 
 Inny program pokaże te znaczniki jako zwykły tekst. Zapis ma jedną postać kanoniczną (puste wiersze wokół `+++` i `:::`), do której Kajet sprowadza plik przy pierwszej edycji.
 
+- Kursor edytora jest własny (element `.caret` pozycjonowany z `coordsAtPos`): 3 px, w kolorze akcentu, miga jak kursor w logo; systemowy jest ukryty.
 - Dwa edytory w oknie: pismo w środku i notatka obok; każdy ma własną historię cofania, zerowaną przy otwarciu innego pliku.
 - Opcja „Pokazuj znaczniki formatowania” dorysowuje szare `#`, `**`, `-`, `>` jako ozdobniki ProseMirror (widgety) — nie są częścią dokumentu.
 - Listy zapisujemy z myślnikiem (`- `). Łamanie wiersza w akapicie (Shift+Enter) zapisuje się jako `\` na końcu wiersza.
@@ -57,6 +59,7 @@ Kartka ma jeden wygląd — klasę `.paper` w `style.css` (A4, marginesy 25 mm, 
 - **Podgląd wydruku** rysuje każdą stronę jako kartkę z wycinkiem tego samego układu (strona *i* to układ przesunięty o *i* kolumn), pomniejszoną do szerokości okna. **Liczba stron** przy liczniku słów pochodzi z tego samego pomiaru.
 - **Numery stron** („1 / 3”) są tylko w pismach dłuższych niż jedna kartka: w podglądzie jako element kartki, w druku przez `@page { @bottom-center }` (styl `#pgnum`).
 - **Zgodność podglądu z drukiem** wymaga dwóch rzeczy w `.paper`: `text-rendering: geometricPrecision` i stałej wielkości optycznej kroju (`font-variation-settings: "opsz"`). Na „auto” ekran i druk dobierały wielkość optyczną inaczej i wiersze łamały się w innych miejscach. Sprawdzian w programie porównuje liczbę stron podglądu i PDF.
+- **Przelewające się kolumny** na ekranie układa przeglądarka (CSS `column-count`), ale na kartce dzielimy je sami (`flowColumns` w `app.js`): strona po stronie, tyle akapitów, ile mieści się w lewej i prawej kolumnie do końca kartki; dzielimy tylko między akapitami, ostatnia porcja ma kolumny równej wysokości. Powód: zagnieżdżone kolumny CSS przechodzące przez granicę strony gubiły w druku akapity i pomniejszały całą stronę.
 - **Justowanie** to opcja całego programu („Justuj tekst na wydruku”), działa tylko na kartce.
 
 Eksportu do DOCX jeszcze nie ma (ostatni, opcjonalny punkt zakresu v1).

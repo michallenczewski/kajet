@@ -1,7 +1,7 @@
 // Kajet — edytor: ProseMirror ze schematem Markdownu (prosemirror-markdown), rozszerzonym o to, czego pisma potrzebują,
 // a Markdown nie ma: fragment w dwóch kolumnach, wyrównanie akapitu i nową stronę.
 // Na ekranie widać sformatowany tekst, na dysku leży zwykły tekst:
-//   ::: kolumny / +++ / :::      fragment w dwóch kolumnach
+//   ::: kolumny … :::            fragment w dwóch kolumnach, tekst sam się przelewa; z linią +++ w środku — ręczny podział
 //   -> tekst      -> tekst <-    akapit do prawej, akapit do środka
 //   ---                          linia pozioma Markdownu = nowa strona na wydruku
 // Opcja „znaczniki formatowania” dorysowuje szare # ** - > jako ozdobniki (nie są częścią tekstu).
@@ -32,8 +32,9 @@ const schema = new Schema({
     // linia pozioma Markdownu jest w Kajecie podziałem strony
     .update('horizontal_rule', { ...base.spec.nodes.get('horizontal_rule'), parseDOM: [{ tag: 'hr' }, { tag: 'div.pb' }],
       toDOM: () => ['div', { class: 'pb', contenteditable: 'false' }, ['span', pageLabel()]] })
-    // fragment w dwóch kolumnach: zawsze dokładnie dwie, tylko na najwyższym poziomie pisma (nie w liście ani w cytacie)
-    .addToEnd('columns', { content: 'column column', defining: true, isolating: true, parseDOM: [{ tag: 'div.cols' }], toDOM: () => ['div', { class: 'cols' }, 0] })
+    // fragment w dwóch kolumnach, tylko na najwyższym poziomie pisma (nie w liście ani w cytacie):
+    // jedna część = tekst sam przelewa się z lewej do prawej; dwie części = ręczny podział (lewa i prawa)
+    .addToEnd('columns', { content: 'column column?', defining: true, isolating: true, parseDOM: [{ tag: 'div.cols' }], toDOM: () => ['div', { class: 'cols' }, 0] })
     .addToEnd('column', { content: 'block+', isolating: true, parseDOM: [{ tag: 'div.col' }], toDOM: () => ['div', { class: 'col' }, 0] }),
   marks: base.spec.marks,
 });
@@ -42,7 +43,7 @@ export { schema };
 
 /* ---------- Markdown → dokument ---------- */
 const md = MarkdownIt('commonmark', { html: false });
-// ::: kolumny … +++ … :::  (bez +++ cała treść trafia do lewej kolumny)
+// ::: kolumny … :::  — tekst sam przelewa się między kolumnami;  ::: kolumny … +++ … :::  — ręczny podział na lewą i prawą
 md.block.ruler.before('fence', 'kolumny', (state, startLine, endLine, silent) => {
   if (state.level !== 0 || state.sCount[startLine] - state.blkIndent >= 4) return false;
   const line = n => state.src.slice(state.bMarks[n] + state.tShift[n], state.eMarks[n]).trim();
@@ -61,7 +62,7 @@ md.block.ruler.before('fence', 'kolumny', (state, startLine, endLine, silent) =>
   state.parentType = 'kolumny';
   state.push('columns_open', 'div', 1).map = [startLine, end + 1];
   const part = (a, b) => { state.push('column_open', 'div', 1); if (a < b) { state.lineMax = b; state.md.block.tokenize(state, a, b); state.lineMax = oldMax; } state.push('column_close', 'div', -1); };
-  part(startLine + 1, sep < 0 ? end : sep); part(sep < 0 ? end : sep + 1, end);
+  if (sep < 0) part(startLine + 1, end); else { part(startLine + 1, sep); part(sep + 1, end); }
   state.push('columns_close', 'div', -1);
   state.parentType = oldParent; state.line = end + 1;
   return true;
@@ -110,7 +111,7 @@ const serializer = new MarkdownSerializer({ ...defaultMarkdownSerializer.nodes,
   },
   columns(state, node) {
     state.write('::: kolumny\n'); state.renderContent(node.child(0));
-    state.write('+++\n'); state.renderContent(node.child(1));
+    if (node.childCount > 1) { state.write('+++\n'); state.renderContent(node.child(1)); }
     state.write(':::'); state.closeBlock(node);
   },
 }, defaultMarkdownSerializer.marks);
@@ -135,8 +136,9 @@ const isEmptyCol = c => c.childCount === 1 && c.firstChild.isTextblock && c.firs
 function toggleCols(state, dispatch) {
   const { $from, $to } = state.selection, d = colDepth($from);
   if (d) {
-    const pos = $from.before(d - 1), node = $from.node(d - 1), a = node.child(0), b = node.child(1);
-    let content = isEmptyCol(b) ? a.content : isEmptyCol(a) ? b.content : a.content.append(b.content);
+    const pos = $from.before(d - 1), node = $from.node(d - 1);
+    let content = null; node.forEach(c => { if (!isEmptyCol(c) || node.childCount === 1) content = content ? content.append(c.content) : c.content; });
+    if (!content) content = node.child(0).content;
     if (dispatch) { const tr = state.tr.replaceWith(pos, pos + node.nodeSize, content); dispatch(tr.setSelection(Selection.near(tr.doc.resolve(pos + 1))).scrollIntoView()); }
     return true;
   }
@@ -146,10 +148,25 @@ function toggleCols(state, dispatch) {
   while (content.childCount > 1 && content.lastChild.isTextblock && !content.lastChild.content.size) content = content.cut(0, content.size - content.lastChild.nodeSize);   // pusty akapit z końca zostaje pod kolumnami
   let bad = false; content.forEach(n => { if (n.type === N.columns || n.type === N.horizontal_rule) bad = true; }); if (bad) return false;
   if (dispatch) {
-    let tr = state.tr.replaceWith(start, start + content.size, N.columns.create(null, [N.column.create(null, content), N.column.create(null, para())]));
+    // jedna „kolumna” = tekst sam przelewa się z lewej do prawej; ręczny podział (colBreak) robi z niej dwie
+    let tr = state.tr.replaceWith(start, start + content.size, N.columns.create(null, [N.column.create(null, content)]));
     if (needsTail(tr.doc)) tr = tr.insert(tr.doc.content.size, para());
     dispatch(tr.setSelection(Selection.near(tr.doc.resolve(start + content.size + 1), -1)).scrollIntoView());
   }
+  return true;
+}
+// Ręczny podział: wszystko od kursora idzie do prawej kolumny (jak „podział kolumny” w Wordzie).
+function colBreak(state, dispatch) {
+  const { $from } = state.selection, d = colDepth($from); if (!d) return false;
+  if ($from.node(d - 1).childCount > 1) return colJump(1)(state, dispatch) || true;   // podział już jest: przejście do prawej kolumny
+  if (dispatch) dispatch(state.tr.split($from.pos, $from.depth - d + 1).scrollIntoView());
+  return true;
+}
+// Backspace na samym początku prawej kolumny zdejmuje ręczny podział: tekst znowu płynie sam.
+function colMerge(state, dispatch) {
+  const { $from, empty } = state.selection, d = colDepth($from);
+  if (!d || !empty || $from.index(d - 1) !== 1 || $from.pos !== $from.start(d) + ($from.depth - d)) return false;
+  if (dispatch) dispatch(state.tr.join($from.before(d)).scrollIntoView());
   return true;
 }
 // Tab i Shift+Tab przechodzą między lewą a prawą kolumną
@@ -230,7 +247,7 @@ export function createEditor(mount, opts = {}) {
       ...(opts.menuUndo ? {} : { 'Mod-z': undo, 'Shift-Mod-z': redo, 'Mod-y': redo }),
       'Mod-b': toggleMark(M.strong), 'Mod-i': toggleMark(M.em),
       'Enter': splitListItem(li), 'Tab': chainCommands(sinkListItem(li), colJump(1)), 'Shift-Tab': chainCommands(liftListItem(li), colJump(-1)),
-      'Mod-Enter': pageBreak,
+      'Mod-Enter': chainCommands(colBreak, pageBreak), 'Backspace': colMerge,
       'Shift-Enter': chainCommands(exitCode, (state, dispatch) => { if (dispatch) dispatch(state.tr.replaceSelectionWith(N.hard_break.create()).scrollIntoView()); return true; }),
     }),
     keymap(baseKeymap),
@@ -249,11 +266,23 @@ export function createEditor(mount, opts = {}) {
     attributes: { spellcheck: 'false' },
     editable: () => !locked,
     dispatchTransaction(tr) {
-      view.updateState(view.state.apply(tr));
+      view.updateState(view.state.apply(tr)); placeCaret();
       if (tr.docChanged && !quiet && opts.onChange) opts.onChange();
       if (opts.onState) opts.onState();
     },
   });
+  // Własny kursor: grubszy niż systemowy, w kolorze akcentu, miga jak w logo. Systemowy jest ukryty (caret-color: transparent).
+  const caret = document.createElement('div'); caret.className = 'caret'; mount.appendChild(caret);
+  function placeCaret() {
+    const sel = view.state.selection;
+    if (!sel.empty || !view.hasFocus() || locked) { caret.style.display = 'none'; return; }
+    let c; try { c = view.coordsAtPos(sel.head, 1); } catch (e) { caret.style.display = 'none'; return; }
+    const r = mount.getBoundingClientRect();
+    caret.style.display = 'block'; caret.style.left = (c.left - r.left - 1) + 'px'; caret.style.top = (c.top - r.top) + 'px'; caret.style.height = (c.bottom - c.top) + 'px';
+    caret.classList.remove('blink'); void caret.offsetWidth; caret.classList.add('blink');   // po każdym ruchu kursor jest najpierw pełny, miga dopiero w spoczynku
+  }
+  view.dom.addEventListener('focus', placeCaret); view.dom.addEventListener('blur', placeCaret);
+  new ResizeObserver(placeCaret).observe(mount);
   const run = c => { const ok = c(view.state, view.dispatch, view); view.focus(); return ok; };
   const inside = () => { const { $from } = view.state.selection; let list = false, quote = false;
     for (let d = $from.depth; d > 0; d--) { const t = $from.node(d).type; if (t === N.bullet_list || t === N.ordered_list) list = true; if (t === N.blockquote) quote = true; }
@@ -262,7 +291,7 @@ export function createEditor(mount, opts = {}) {
   return {
     view,
     // nowa treść = nowy stan: historia cofania zaczyna się od zera (cofnięcie nie przenosi treści między plikami)
-    set(text) { quiet = true; view.updateState(fresh(text)); quiet = false; if (opts.onState) opts.onState(); },
+    set(text) { quiet = true; view.updateState(fresh(text)); quiet = false; placeCaret(); if (opts.onState) opts.onState(); },
     get: () => serialize(view.state.doc),
     text: () => view.state.doc.textBetween(0, view.state.doc.content.size, '\n', ' '),
     focus: () => view.focus(),
@@ -279,6 +308,8 @@ export function createEditor(mount, opts = {}) {
       if (name === 'quote') return run(i.quote ? lift : wrapIn(N.blockquote));
       if (name === 'cols') return run(toggleCols);
       if (name === 'pagebreak') return run(pageBreak);
+      if (name === 'colbreak') return run(colBreak);
+      if (name === 'colmerge') return run(colMerge);
       if (name.startsWith('align:')) { const a = name.slice(6); return run(setAlign(ALIGN.includes(a) ? a : null)); }
       if (name === 'undo') return run(undo);
       if (name === 'redo') return run(redo);
@@ -305,11 +336,12 @@ export function createEditor(mount, opts = {}) {
       return c.innerHTML; },
     insertText(t) { view.dispatch(view.state.tr.insertText(t)); },
     // na czas wczytywania innego pliku edytor nie przyjmuje pisania (znaki nie trafiają do nie tego pisma)
-    lock(v) { locked = !!v; view.setProps({ editable: () => !locked }); },
+    lock(v) { locked = !!v; view.setProps({ editable: () => !locked }); placeCaret(); },
     // pisanie znak po znaku tak, jak z klawiatury — z regułami wpisywania (do sprawdzianów)
     typeKeys(t) { for (const ch of t) { const { from, to } = view.state.selection; if (!view.someProp('handleTextInput', f => f(view, from, to, ch))) view.dispatch(view.state.tr.insertText(ch)); } },
     start() { view.dispatch(view.state.tr.setSelection(TextSelection.atStart(view.state.doc))); },
     selection: () => { const { from, to } = view.state.selection; return view.state.doc.textBetween(from, to, ' ', ' '); },
+    collapse() { view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, view.state.selection.from))); },
     end() { view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc))); },
     selectAll() { view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 0, view.state.doc.content.size))); },
   };

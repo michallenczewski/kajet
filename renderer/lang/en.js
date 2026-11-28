@@ -31,5 +31,6 @@ window.KAJET_EN = {
   'Upuść, żeby dodać do pism': 'Drop to add to letters', 'Upuść, żeby dodać do notatek': 'Drop to add to notes', 'Dodano do pism': 'Added to letters', 'Dodano do notatek': 'Added to notes',
   'To stary format Worda (.doc) — zapisz pismo w Wordzie jako .docx': 'This is the old Word format (.doc) — save the letter in Word as .docx', 'Kajet przyjmuje pliki .txt, .md i .docx': 'Kajet accepts .txt, .md and .docx files', 'Nie udało się odczytać pliku': 'Could not read the file',
   'Plik jest za duży': 'The file is too large', 'Nie udało się dodać pliku': 'Could not add the file',
+  'W kolumnach: reszta tekstu do prawej kolumny': 'In columns: move the rest to the right column',
   'Otwórz': 'Open', 'Zamknij notatkę obok': 'Close the note alongside', 'Zmień nazwę…': 'Rename…', 'Pokaż w Finderze': 'Show in Finder', 'Pokaż w Eksploratorze': 'Show in Explorer', 'Przenieś do kosza': 'Move to Trash',
 };
