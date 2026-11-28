@@ -1,6 +1,7 @@
 // Kajet — okno: lista pism i notatek, edytor, notatka obok, szukanie, menu, zapis.
 // Reakcje przycisków i podpowiedzi przeniesione z rodzina/wzorzec_przyciskow.html i WYTYCZNE_INTERAKCJE.md.
 import { createEditor, plainText, parse, serialize, textToMd } from './editor.js';
+import { docxToMd } from './docx.js';
 
 const $ = s => document.querySelector(s), root = document.documentElement;
 const api = window.api, isMac = api.platform === 'darwin';
@@ -489,9 +490,10 @@ $('#q').addEventListener('input', renderLists);
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const d = firstHit(), q = $('#q').value.trim(); if (d) (same(d, main.doc) ? Promise.resolve(main.ed.find(q)) : openMain(d, q)).then(() => main.ed.focus()); } });
 
 /* ---------- przeciąganie plików tekstowych do okna ---------- */
-// Upuszczony plik .txt albo .md staje się nowym pismem (albo notatką, gdy upuścisz go na listę notatek czy notatkę obok).
+// Upuszczony plik .txt, .md albo .docx staje się nowym pismem (albo notatką, gdy upuścisz go na listę notatek czy notatkę obok).
+// Z pliku Worda przechodzi treść i podstawowe formatowanie (renderer/docx.js).
 // Kajet robi kopię w swoim folderze — oryginał zostaje, gdzie był.
-const MAX_DROP = 2 * 1048576;
+const MAX_DROP = 2 * 1048576, MAX_DOCX = 40 * 1048576;   // plik Worda bywa duży przez obrazki, których i tak nie bierzemy
 function decodeText(buf) {
   const b = new Uint8Array(buf);
   if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(b.subarray(2));
@@ -502,11 +504,13 @@ function decodeText(buf) {
 async function importFiles(files, kind) {
   let last = null, bad = '';
   for (const f of [...files].slice(0, 20)) {
-    const m = /^(.*?)\.(md|markdown|txt)$/i.exec(f.name);
-    if (!m) { bad = _t(/\.(docx?|rtf|odt)$/i.test(f.name) ? 'Plików Worda Kajet jeszcze nie czyta — zapisz pismo jako zwykły tekst (.txt)' : 'Kajet przyjmuje pliki tekstowe: .txt i .md'); continue; }
-    if (f.size > MAX_DROP) { bad = _t('Plik jest za duży') + ': ' + f.name; continue; }
-    const text = decodeText(await f.arrayBuffer());
-    gen++; const d = await api.docNew(kind, m[1], /^txt$/i.test(m[2]) ? textToMd(text) : text.replace(/^\uFEFF/, ''));
+    const m = /^(.*?)\.(md|markdown|txt|docx)$/i.exec(f.name), ext = m ? m[2].toLowerCase() : '';
+    if (!m) { bad = _t(/\.doc$/i.test(f.name) ? 'To stary format Worda (.doc) — zapisz pismo w Wordzie jako .docx' : 'Kajet przyjmuje pliki .txt, .md i .docx'); continue; }
+    if (f.size > (ext === 'docx' ? MAX_DOCX : MAX_DROP)) { bad = _t('Plik jest za duży') + ': ' + f.name; continue; }
+    let text;
+    try { const buf = await f.arrayBuffer(); text = ext === 'docx' ? await docxToMd(buf) : ext === 'txt' ? textToMd(decodeText(buf)) : decodeText(buf).replace(/^\uFEFF/, ''); }
+    catch (err) { bad = _t('Nie udało się odczytać pliku') + ': ' + f.name; continue; }
+    gen++; const d = await api.docNew(kind, m[1], text);
     docs.push(d); last = d;
   }
   if (last) { await openMain(last); if (!bad) tip(_t(kind === 'pisma' ? 'Dodano do pism' : 'Dodano do notatek') + ': ' + last.name); }
@@ -655,8 +659,25 @@ window.kajetTest = {
     ok(t2 && t2.kind === 'notatki' && $('#ed h1') && $('#ed ul'), 'plik .md wchodzi jako sformatowana notatka');
     const t3 = await this.drop([{ name: 'Sprawdzian stary.txt', bytes: [0x5A, 0x61, 0xBF, 0xF3, 0xB3, 0xE6] }]);   // „Zażółć” w kodowaniu windows-1250
     ok(t3 && main.ed.text().trim() === 'Zażółć', 'starszy plik z polskimi literami (windows-1250) czyta się poprawnie, jest: ' + main.ed.text());
-    const before = docs.length; ok(!(await this.drop([{ name: 'Pismo.docx', text: 'x' }])) && docs.length === before, 'plik Worda nie jest przyjmowany');
-    for (const t of [t1, t2, t3]) if (t) await trashDoc(row(t)); await openMain(row({ kind: 'pisma', name: n2 }));
+    const before = docs.length; ok(!(await this.drop([{ name: 'Pismo.doc', text: 'x' }])) && !(await this.drop([{ name: 'Zepsute.docx', text: 'to nie jest archiwum' }])) && docs.length === before, 'stary .doc i uszkodzony .docx nie są przyjmowane');
+    // plik Worda (.docx): treść i podstawowe formatowanie; próbny plik składamy tu z samego XML (archiwum bez pakowania)
+    const wp = (inner, ppr) => '<w:p>' + (ppr ? '<w:pPr>' + ppr + '</w:pPr>' : '') + inner + '</w:p>', wr = (t, rpr) => '<w:r>' + (rpr ? '<w:rPr>' + rpr + '</w:rPr>' : '') + '<w:t xml:space="preserve">' + t + '</w:t></w:r>';
+    const docXml = '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+      wp(wr('Warszawa, 27 listopada'), '<w:jc w:val="right"/>') + wp(wr('Wniosek'), '<w:pStyle w:val="Nagwek1"/><w:jc w:val="center"/>') +
+      wp(wr('Zwracam się o ') + wr('pilną', '<w:b/>') + wr(' i ') + wr('szybką', '<w:i/>') + wr(' naprawę', '<w:b w:val="0"/>') + '<w:r><w:br/><w:t>drugi wiersz</w:t></w:r>') +
+      wp(wr('raz'), '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>') + wp(wr('dwa'), '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>') +
+      wp('') + '<w:tbl><w:tr><w:tc>' + wp(wr('komórka A')) + '</w:tc><w:tc>' + wp(wr('komórka B')) + '</w:tc></w:tr></w:tbl>' +
+      wp('<w:r><w:br w:type="page"/></w:r>' + wr('Załącznik')) + '<w:sectPr/></w:body></w:document>';
+    const stylesXml = '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Nagwek1"><w:name w:val="heading 1"/></w:style></w:styles>';
+    const zip = entries => { const enc = new TextEncoder(), parts = [], cd = []; let off = 0; const u16 = n => [n & 255, n >> 8], u32 = n => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
+      for (const [name, text] of entries) { const nm = enc.encode(name), data = enc.encode(text), head = [0x50, 0x4b, 3, 4, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...u32(0), ...u32(data.length), ...u32(data.length), ...u16(nm.length), 0, 0];
+        cd.push([0x50, 0x4b, 1, 2, 20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...u32(0), ...u32(data.length), ...u32(data.length), ...u16(nm.length), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...u32(off), ...nm]);
+        parts.push(...head, ...nm, ...data); off += head.length + nm.length + data.length; }
+      const cdb = cd.flat(); return [...parts, ...cdb, 0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...u16(cd.length), ...u16(cd.length), ...u32(cdb.length), ...u32(off), 0, 0]; };
+    const t4 = await this.drop([{ name: 'Sprawdzian z Worda.docx', bytes: zip([['word/document.xml', docXml], ['word/styles.xml', stylesXml]]) }]);
+    const want = '-> Warszawa, 27 listopada\n\n# -> Wniosek <-\n\nZwracam się o **pilną** i *szybką* naprawę\\\ndrugi wiersz\n\n- raz\n- dwa\n\nkomórka A\n\nkomórka B\n\n---\n\nZałącznik';
+    ok(t4 && main.ed.get() === want, 'plik Worda wchodzi z nagłówkiem, pogrubieniem, kursywą, listą, wyrównaniem i nową stroną, jest: ' + JSON.stringify(main.ed.get()));
+    for (const t of [t1, t2, t3, t4]) if (t) await trashDoc(row(t)); await openMain(row({ kind: 'pisma', name: n2 }));
     // 11. podział na strony i podgląd wydruku
     main.ed.set('x'.repeat(400)); ok(countPages(paperHtml()) === 1, 'bardzo długie słowo nie zawyża liczby stron');
     await document.fonts.ready;

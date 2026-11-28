@@ -48,6 +48,17 @@ app.whenReady().then(async () => {
     // plik znika z dysku, a w oknie są zmiany: tekst zostaje zapisany na nowo
     fs.unlinkSync(path.join(data, 'Pisma', 'Dwie  spacje.md')); await js('kajetTest.type("ratunek ")'); ok(await js('kajetTest.flush()'), 'zapis po zniknięciu pliku się udaje');
     ok(fs.readFileSync(path.join(data, 'Pisma', (await js('kajetTest.state()')).cur.name + '.md'), 'utf8').includes('ratunek'), 'tekst pisma, którego plik zniknął, trafia do nowego pliku');
+    // prawdziwy plik Worda: na Macu robi go systemowy textutil (spakowany, z własnymi stylami) — treść ma przejść w całości
+    if (process.platform === 'darwin') {
+      const html = path.join(out, 'wzor.html'), docx = path.join(out, 'wzor.docx');
+      fs.writeFileSync(html, '<html><head><meta charset="utf-8"></head><body><p style="text-align:right">Warszawa, 27 listopada 2026</p><p style="text-align:center"><b>Wniosek o naprawę</b></p><p>Zwracam się z prośbą o <b>pilną naprawę</b> oświetlenia i <i>szybką odpowiedź</i>. Zażółć gęślą jaźń.</p><p>Z poważaniem</p></body></html>');
+      require('child_process').execFileSync('/usr/bin/textutil', ['-convert', 'docx', '-output', docx, html]);
+      const bytes = [...fs.readFileSync(docx)];
+      await js('kajetTest.drop([{ name: "Wzór z Worda.docx", bytes: ' + JSON.stringify(bytes) + ' }])');
+      const got = await js('kajetTest.md()'), file = path.join(data, 'Pisma', 'Wzór z Worda.md');
+      ok(fs.existsSync(file) && fs.readFileSync(file, 'utf8') === got, 'pismo z pliku Worda zapisuje się jako plik .md');
+      ok(got.includes('-> Warszawa, 27 listopada 2026') && /-> \*\*Wniosek o naprawę\*\* <-/.test(got) && got.includes('**pilną naprawę**') && got.includes('*szybką odpowiedź*') && got.includes('Zażółć gęślą jaźń.') && got.includes('Z poważaniem'), 'prawdziwy plik .docx: treść, pogrubienie, kursywa i wyrównanie przechodzą, jest: ' + JSON.stringify(got));
+    }
     // zrzut okna i próbny PDF (ten sam arkusz druku co „Zapisz jako PDF”)
     await js('kajetTest.open("pisma", "Wniosek")'); await new Promise(r => setTimeout(r, 400));
     fs.writeFileSync(path.join(out, 'okno.png'), (await w.webContents.capturePage()).toPNG());

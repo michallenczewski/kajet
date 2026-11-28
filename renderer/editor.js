@@ -38,6 +38,7 @@ const schema = new Schema({
   marks: base.spec.marks,
 });
 const N = schema.nodes, M = schema.marks;
+export { schema };
 
 /* ---------- Markdown → dokument ---------- */
 const md = MarkdownIt('commonmark', { html: false });
