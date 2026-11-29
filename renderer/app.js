@@ -447,9 +447,14 @@ function applyPages(lay) {
 function fitGaps() {
   if (!pagesOn() || !main.doc || !edShown()) return;
   const ed = $('#ed'), pm = main.ed.view.dom, z = parseFloat(ed.style.zoom) || 1, top = pm.getBoundingClientRect().top, A4 = 297 * MM, M = 25 * MM;
-  const tops = [0]; let start = M;
+  const tops = [0]; let start = M, over = 0;
   for (const g of pm.querySelectorAll('.pgap')) {
-    const y = (g.getBoundingClientRect().top - top) / z; let ft = y + Math.max(0, PAGE_H - (y - start)) + M + SHEET_GAP;
+    const y = (g.getBoundingClientRect().top - top) / z;
+    // tekst wychodzi poza dolny margines kartki (podział jest nieaktualny albo edytor ułożył wiersze inaczej niż kartka próbna):
+    // dolny odstęp poprzedniego akapitu się nie liczy, bo na kartce znika na końcu strony
+    const prev = g.tagName === 'DIV' && g.previousElementSibling, tail = prev ? parseFloat(getComputedStyle(prev).marginBottom) || 0 : 0;
+    over = Math.max(over, y - tail - start - PAGE_H);
+    let ft = y + Math.max(0, PAGE_H - (y - start)) + M + SHEET_GAP;
     for (let s = +g.dataset.skip || 0; s > 0; s--) { tops.push(ft); ft += A4 + SHEET_GAP; }
     tops.push(ft); start = ft + M; g.style.height = (start - y) + 'px';
   }
@@ -458,7 +463,13 @@ function fitGaps() {
   while (fr.children.length > tops.length) fr.lastChild.remove();
   while (fr.children.length < tops.length) fr.appendChild(document.createElement('i')).appendChild(document.createElement('b'));
   tops.forEach((t, k) => { fr.children[k].style.top = t + 'px'; fr.children[k].firstChild.textContent = (k + 1) + ' / ' + tops.length; });
+  // raz na zmianę treści: strony układają się od nowa, gdy któraś kartka się przepełniła
+  if (over > 3 && relaidFor !== main.ed.view.state.doc) { relaidFor = main.ed.view.state.doc; overflows++; setTimeout(() => { if (pagesOn() && main.doc) applyPages(pageLayout()); }, 0); }
+  return over;
 }
+let relaidFor = null, overflows = 0;
+// krój albo jego odmiana doczytana później zmienia szerokości liter: strony liczą się od nowa
+if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { pagesFor = null; count(); });
 let gapsF = 0;
 function gapsSoon() { if (!pagesOn() || gapsF) return; gapsF = requestAnimationFrame(() => { gapsF = 0; fitGaps(); }); }
 function setPages(v) {
@@ -777,7 +788,7 @@ window.kajetTest = {
   trash: (kind, name) => trashDoc(row({ kind, name })),
   set: md => { main.ed.set(md); }, md: () => main.ed.get(), text: () => main.ed.text(), besideMd: () => side.ed.get(), find: q => main.ed.find(q) && main.ed.selection(), typeKeys: t => main.ed.typeKeys(t),
   drop: (items, kind) => importFiles(items.map(i => new File([i.bytes ? new Uint8Array(i.bytes) : i.text], i.name)), kind || 'pisma'),
-  pagesView: v => setPages(v), zoom: v => (v === undefined ? zoomOf(zoomKey()) : setZoom(v)), zoomStep: d => stepZoom(d), pageLayout,
+  pagesView: v => setPages(v), fitGaps: () => fitGaps(), zoom: v => (v === undefined ? zoomOf(zoomKey()) : setZoom(v)), zoomStep: d => stepZoom(d), pageLayout,
   preview: v => setPreview(v), pages: () => countPages(paperHtml()), just: v => setJust(v), preparePrint,
   type: t => { main.ed.focus(); main.ed.insertText(t); }, cmd: c => main.ed.cmd(c), selectAll: () => main.ed.selectAll(),
   search: q => { $('#q').value = q; renderLists(); return [...document.querySelectorAll('#lists li[data-name]')].map(li => li.dataset.kind + '/' + li.dataset.name); },
@@ -922,7 +933,7 @@ window.kajetTest = {
     main.ed.set('a'); preparePrint(); ok(!$('#pgnum').textContent, 'jednostronicowe pismo drukuje się bez numeru strony');
     // 14. pasek przewijania znika po chwili
     main.ed.set(Array.from({ length: 80 }, (x, i) => 'Akapit ' + i).join('\n\n')); main.dirty = false; $('#scroll').scrollTop = 0; await wait(20);
-    $('#scroll').scrollTop = 200; let seen = false; for (let t = 0; t < 30 && !seen; t++) { await wait(20); seen = $('#scroll').classList.contains('scrolling'); }   // zdarzenie przewinięcia przychodzi z następną klatką
+    $('#scroll').scrollTop = 200; $('#scroll').dispatchEvent(new Event('scroll')); const seen = $('#scroll').classList.contains('scrolling');   // zdarzenie wysłane od razu: przeglądarka w tle potrafi spóźnić własne o sekundę
     ok(seen, 'podczas przewijania pasek przewijania jest widoczny');
     await wait(SCROLL_HIDE + 150); ok(!$('#scroll').classList.contains('scrolling'), 'po chwili pasek przewijania znika');
     main.ed.set(''); main.dirty = false; $('#scroll').scrollTop = 0;
@@ -951,6 +962,11 @@ window.kajetTest = {
     const b0 = main.ed.breaks(); main.ed.start(); main.ed.insertText('Nowy. '); ok(main.ed.breaks()[0] === b0[0] + 6, 'odstęp między kartkami przesuwa się razem z tekstem');
     await wait(350); ok(gaps().length === countPages(paperHtml()) - 1 && fills().every(h => h >= 0 && h < 100), 'po dopisaniu tekstu kartki układają się na nowo');
     main.ed.cmd('undo'); ok(main.ed.get() === longMd, 'cofnięcie w widoku stron cofa tekst, a nie odstępy');
+    // kartka przepełniona (np. tekst wstawiony nad odstępem, zanim strony zdążyły się przeliczyć): program sam układa strony od nowa
+    { const tr = main.ed.view.state.tr.insertText('Wstawiony długi tekst. '.repeat(40), 1); main.ed.view.dispatch(tr.setMeta('addToHistory', false)); main.dirty = false;
+      const o0 = overflows, over = fitGaps(); await wait(80);
+      ok(over > 3 && overflows === o0 + 1 && fills().every(h => h >= 0 && h < 100), 'przepełniona kartka układa się od nowa (wolne miejsce: ' + fills().join(', ') + ')');
+      main.ed.set(longMd); main.dirty = false; applyPages(pageLayout()); }
     // długie akapity: strona kończy się w środku akapitu, między wierszami
     const para = 'Sprawę zgłaszałam telefonicznie administracji 6 i 14 listopada. Za każdym razem usłyszałam, że elektryk przyjdzie w tym tygodniu. Nie przyszedł, a przynajmniej nikt z mieszkańców go nie widział i nic się nie zmieniło. ';
     main.ed.set(Array.from({ length: 9 }, () => para.repeat(4).trim()).join('\n\n')); const lay2 = pageLayout(); applyPages(lay2);
