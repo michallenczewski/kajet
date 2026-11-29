@@ -64,6 +64,13 @@ Kartka ma jeden wygląd — klasę `.paper` w `style.css` (A4, marginesy 25 mm, 
 
 Eksportu do DOCX jeszcze nie ma (ostatni, opcjonalny punkt zakresu v1).
 
+## Cofanie i pole pisania
+
+- ⌘Z / ⇧⌘Z (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y) obsługuje sam edytor (keymap w `editor.js`), zawsze z „obsłużone”, żeby przeglądarka nie cofała po swojemu. Menu programu na Macu tylko pokazuje te skróty (`registerAccelerator: false` w `main.js`) i wysyła polecenie przy kliknięciu myszą. Wcześniej skrót szedł wyłącznie przez menu i ⌘Z potrafił nie cofać (listopad 2026). W polach nazwy i szukania ⌘Z obsługuje `app.js` (`execCommand`).
+- Przyciski Cofnij / Ponów w górnym pasku (ikony z Rysia) są wyszarzone, gdy nie ma czego cofnąć albo ponowić (`canUndo` / `canRedo`).
+- Odświeżenie pisma z dysku po powrocie do okna nie wczytuje treści na nowo, gdy jest taka sama — wczytanie kasowałoby historię cofania.
+- Pole pisania (`main`) jest oddzielone od pasków jak obszar roboczy w Modo i Rysiu: obrys 1 px, promień 10 px, tło okna, 12 px od notatki obok i od brzegów okna.
+
 ## Strony podczas pisania i powiększenie kartki
 
 - Przycisk „Pokaż strony” (⇧⌘L / Ctrl+Shift+L, `setPages` w `app.js`) nadaje edytorowi wymiary i krój kartki (`#ed` dostaje klasy `paper onpages`), ale zostawia kolory motywu. Kartki to cienkie obrysy (`#frames`), nie białe tło.

@@ -33,6 +33,7 @@ body{background:var(--bg);color:var(--text);font:13px/1.4 -apple-system,BlinkMac
   -webkit-font-smoothing:antialiased;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:52px minmax(0,1fr);height:100vh;overflow:hidden;user-select:none;-webkit-user-select:none}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 button:disabled{opacity:.35;cursor:default}
+.ib:disabled:hover{background:transparent}.ib:disabled:hover>svg{transform:none}   /* wyszarzony przycisk nie udaje klikalnego */
 :focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:6px}
 svg{display:block}
 ::-webkit-scrollbar{width:10px;height:10px;background:transparent}
@@ -150,7 +151,9 @@ body.noside aside{display:none}
 #folder.wcis{transform:scale(.97);transition:transform .09s ease-out}
 
 /* --- edytor --- */
-main{grid-row:2;grid-column:2;min-width:0;min-height:0;position:relative;display:flex;flex-direction:column;margin-top:1px}
+/* pole pisania oddzielone od pasków jak obszar roboczy w Modo i Rysiu: obrys 1 px, promień 10 px, tło okna */
+main{grid-row:2;grid-column:2;min-width:0;min-height:0;position:relative;display:flex;flex-direction:column;margin:1px 12px 12px 2px;border-radius:10px;box-shadow:0 0 0 1px var(--line);overflow:hidden}   /* 2 px + 10 px odstępu listy = 12 px */
+body.noside main{margin-left:12px}
 #scroll{flex:1;min-height:0;overflow:auto;cursor:text}
 .sheet{font-family:var(--serif);font-size:19px;line-height:1.6;color:var(--ink);font-optical-sizing:auto;font-variant-numeric:oldstyle-nums;
   max-width:calc(58ch + 112px);margin:0 auto;user-select:text;-webkit-user-select:text;cursor:text}
@@ -195,7 +198,7 @@ body.preview #zoom{display:none}
 #empty div{display:flex;gap:8px}
 
 /* --- notatka obok --- */
-#side{grid-row:2;grid-column:3;width:min(372px,34vw);padding:1px 12px 12px 1px;min-height:0;display:flex}
+#side{grid-row:2;grid-column:3;width:min(372px,34vw);padding:1px 12px 12px 0;min-height:0;display:flex}
 body.nonote #side{display:none}
 .card{flex:1;min-width:0;display:flex;flex-direction:column;border-radius:12px;background:var(--card);box-shadow:0 0 0 1px var(--cardline);overflow:hidden}
 .cardhead{display:flex;align-items:center;gap:2px;height:42px;padding:0 7px 0 16px;flex:none}
@@ -285,7 +288,7 @@ body:not(.pages) #frames{display:none}
 #frames b{position:absolute;left:0;right:0;bottom:10mm;text-align:center;font:400 9pt/1 var(--serif);color:var(--muted2)}
 
 /* --- podgląd wydruku --- */
-#desk{flex:1;min-height:0;overflow:auto;background:var(--soft);border-radius:12px 12px 0 0;margin-right:12px;padding:24px 24px 60px;display:flex;flex-direction:column;align-items:center;gap:20px}
+#desk{flex:1;min-height:0;overflow:auto;background:var(--soft);padding:24px 24px 60px;display:flex;flex-direction:column;align-items:center;gap:20px}
 .pwrap{flex:none;position:relative}
 .page{position:absolute;left:0;top:0;width:210mm;height:297mm;background:#fff;transform-origin:0 0;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.08)}
 [data-theme=dark] .page{box-shadow:0 0 0 1px rgba(255,255,255,.04),0 8px 24px rgba(0,0,0,.5)}
@@ -294,7 +297,7 @@ body:not(.pages) #frames{display:none}
 #pages{color:var(--muted);font-size:12px;white-space:nowrap;margin-right:6px;flex:none}
 header .tb{flex:none}
 body:not(.preview) .pv,body:not(.preview) #desk{display:none}
-body.preview .fmt,body.preview .fmt+.sep,body.preview #outBtn,body.preview #noteBtn,body.preview #saved,body.preview #scroll,body.preview #count,body.preview #pagesBtn,body.preview #side{display:none}
+body.preview .fmt,body.preview .fmt+.sep,body.preview #undoBtn,body.preview #redoBtn,body.preview #undoSep,body.preview #outBtn,body.preview #noteBtn,body.preview #saved,body.preview #scroll,body.preview #count,body.preview #pagesBtn,body.preview #side{display:none}
 @media (max-width:760px){body.preview #pages{display:none}}
 
 /* --- wydruk i PDF: drukuje się sama kartka (#printRoot), przygotowana tuż przed drukiem --- */

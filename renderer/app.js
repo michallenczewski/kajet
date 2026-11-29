@@ -83,9 +83,8 @@ function makePane(mount, isMain) {
   const p = { doc: null, dirty: false, timer: 0, modified: 0, isMain };
   p.ed = createEditor(mount, {
     placeholder: () => _t(isMain ? 'Zacznij pisać…' : 'Pusta notatka'),
-    menuUndo: isMac && !api.web,   // w programie na Macu Cofnij i Ponów przychodzą z menu (⌘Z), więc edytor nie łapie ich drugi raz
     onChange() { p.dirty = true; clearTimeout(p.timer); p.timer = setTimeout(() => p.flush(), 600); if (isMain) { setSaved('Zapisuję…'); count(); } },
-    onState() { if (activePane === p) syncFmt(); if (isMain) gapsSoon(); },
+    onState() { if (activePane === p || (isMain && !(activePane && activePane.doc))) syncFmt(); if (isMain) gapsSoon(); },
   });
   mount.addEventListener('focusin', () => { activePane = p; syncFmt(); });
   // zapisy idą po kolei; zmiany zrobione w trakcie zapisu trafiają do następnego
@@ -125,7 +124,8 @@ function makePane(mount, isMain) {
     } finally { p.ed.lock(false); }
   };
   // otwarte pismo bez niezapisanych zmian wczytuje treść zmienioną poza Kajetem (zawsze z pliku, nie z listy)
-  p.refresh = async () => { const d = p.doc, r = d && await api.docRead(d.kind, d.name); if (r && p.doc === d && !p.dirty) { p.modified = r.modified; p.ed.set(r.text); } };
+  // ta sama treść (np. chmura dotknęła tylko daty pliku): nie wczytujemy jej na nowo, bo to skasowałoby historię cofania
+  p.refresh = async () => { const d = p.doc, r = d && await api.docRead(d.kind, d.name); if (r && p.doc === d && !p.dirty) { p.modified = r.modified; if (r.text !== p.ed.get()) p.ed.set(r.text); } };
   p.drop = () => { clearTimeout(p.timer); p.dirty = false; p.doc = null; p.ed.set(''); };
   return p;
 }
@@ -259,6 +259,11 @@ function syncFmt() {
   const p = activePane && activePane.doc ? activePane : main, a = p.doc ? p.ed.active() : {};
   for (const b of document.querySelectorAll('.fmt .ib[data-cmd]')) b.setAttribute('aria-pressed', !!a[b.dataset.cmd]);
   $('#colsBtn').setAttribute('aria-pressed', !!a.cols);
+  $('#undoBtn').disabled = !p.doc || !p.ed.canUndo(); $('#redoBtn').disabled = !p.doc || !p.ed.canRedo();
+}
+for (const [id, c] of [['#undoBtn', 'undo'], ['#redoBtn', 'redo']]) {
+  $(id).addEventListener('mousedown', e => e.preventDefault());   // przycisk nie zabiera kursora z tekstu
+  $(id).onclick = () => { const p = activePane && activePane.doc ? activePane : main; if (p.doc) zagraj($(id), p.ed.cmd(c) ? 'tak' : 'nie'); syncFmt(); };
 }
 for (const b of document.querySelectorAll('.fmt .ib[data-cmd]')) {
   b.addEventListener('mousedown', e => e.preventDefault());   // przycisk nie zabiera kursora z tekstu
@@ -628,6 +633,9 @@ document.addEventListener('keydown', e => {
     if (document.activeElement === $('#q')) { $('#q').value = ''; renderLists(); main.ed.focus(); }
     return;
   }
+  if (mod && !e.altKey && (k === 'z' || (k === 'y' && !isMac)) && !typing() && !document.body.classList.contains('preview')) {   // fokus poza tekstem (np. po kliknięciu przycisku): cofa w piśmie
+    e.preventDefault(); const p = activePane && activePane.doc ? activePane : main; if (p.doc) p.ed.cmd(e.shiftKey || k === 'y' ? 'redo' : 'undo'); syncFmt(); return;
+  }
   if (mod && !e.altKey && k === 'n') { e.preventDefault(); if (!e.repeat && !dirErr) newDoc(e.shiftKey ? 'notatki' : 'pisma'); }
   else if (mod && !e.altKey && !e.shiftKey && k === 'f') { e.preventDefault(); if (document.body.classList.contains('noside')) toggleSide(true); $('#q').focus(); $('#q').select(); }
   else if (mod && !e.altKey && k === 'p') { e.preventDefault(); if (e.repeat) return; if (e.shiftKey) setPreview(!document.body.classList.contains('preview')); else printDoc(); }
@@ -904,6 +912,17 @@ window.kajetTest = {
     setPreview(false); ok(!document.body.classList.contains('preview') && getComputedStyle($('#desk')).display === 'none', 'wyjście z podglądu wraca do pisania');
     preparePrint(); ok($('#printRoot .paper') && $('#pgnum').textContent.includes('counter(page)'), 'kartka do druku jest przygotowana, z numerami stron');
     main.ed.set('a'); preparePrint(); ok(!$('#pgnum').textContent, 'jednostronicowe pismo drukuje się bez numeru strony');
+    // 13. cofanie: skrót w edytorze (także w programie na Macu), przyciski w górnym pasku
+    main.ed.set('Początek.'); main.dirty = false; main.ed.focus(); main.ed.end(); syncFmt();
+    ok($('#undoBtn').disabled && $('#redoBtn').disabled, 'w świeżo otwartym piśmie Cofnij i Ponów są wyszarzone');
+    main.ed.typeKeys(' Dalej'); ok(main.ed.get() === 'Początek. Dalej' && !$('#undoBtn').disabled, 'po pisaniu Cofnij jest dostępne');
+    ok(main.ed.press('z', isMac ? { metaKey: true } : { ctrlKey: true }) && main.ed.get() === 'Początek.', 'skrót ' + fmtKey('mod+Z') + ' cofa w edytorze');
+    ok(!$('#redoBtn').disabled && main.ed.press('z', isMac ? { metaKey: true, shiftKey: true } : { ctrlKey: true, shiftKey: true }) && main.ed.get() === 'Początek. Dalej', 'skrót ' + fmtKey('mod+shift+Z') + ' ponawia');
+    $('#undoBtn').click(); ok(main.ed.get() === 'Początek.', 'przycisk Cofnij cofa'); $('#redoBtn').click(); ok(main.ed.get() === 'Początek. Dalej', 'przycisk Ponów ponawia');
+    ok(main.ed.press('z', isMac ? { metaKey: true } : { ctrlKey: true }) && main.ed.press('z', isMac ? { metaKey: true } : { ctrlKey: true }) && main.ed.get() === 'Początek.', 'skrót bez niczego do cofnięcia nie robi nic złego');
+    $('#undoBtn').focus(); $('#undoBtn').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: isMac, ctrlKey: !isMac, bubbles: true })); ok(main.ed.get() === 'Początek.', 'skrót poza tekstem (po kliknięciu przycisku) cofa w piśmie');
+    main.ed.focus(); main.ed.set('x'); main.dirty = false; activePane = side; syncFmt(); main.ed.typeKeys('y'); ok(!$('#undoBtn').disabled, 'przycisk Cofnij odświeża się, gdy aktywna jest pusta notatka obok'); activePane = main;
+    main.ed.set(''); main.dirty = false;
     // 12. strony podczas pisania i powiększenie kartki
     const wasPages = pagesAtStart, wasZ = [store.get('zoom', 100), store.get('zoomPages', 100)], longMd = Array.from({ length: 60 }, (x, i) => 'Akapit numer ' + i + ' z dość długim tekstem, który zajmuje więcej niż jeden wiersz na kartce formatu A4.').join('\n\n');
     setPages(false); setZoom(100); main.ed.set(longMd); main.dirty = false;

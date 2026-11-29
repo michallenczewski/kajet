@@ -10,7 +10,7 @@ import { EditorView, Decoration, DecorationSet } from 'prosemirror-view';
 import { Schema } from 'prosemirror-model';
 import { schema as base, defaultMarkdownParser, defaultMarkdownSerializer, MarkdownSerializer, MarkdownParser } from 'prosemirror-markdown';
 import MarkdownIt from 'markdown-it';
-import { history, undo, redo } from 'prosemirror-history';
+import { history, undo, redo, undoDepth, redoDepth } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
 import { baseKeymap, toggleMark, setBlockType, wrapIn, lift, chainCommands, exitCode } from 'prosemirror-commands';
 import { inputRules, wrappingInputRule, textblockTypeInputRule, InputRule } from 'prosemirror-inputrules';
@@ -281,13 +281,16 @@ const gapBack = word => (state, dispatch) => {
   return true;
 };
 
+const always = c => (state, dispatch) => { c(state, dispatch); return true; };
+
 export function createEditor(mount, opts = {}) {
   let marks = false, quiet = false, locked = false;
   const li = N.list_item;
   const plugins = [
     rules,
     keymap({
-      ...(opts.menuUndo ? {} : { 'Mod-z': undo, 'Shift-Mod-z': redo, 'Mod-y': redo }),
+      // cofanie zawsze w edytorze; „true” także wtedy, gdy nie ma czego cofnąć — inaczej przeglądarka cofnęłaby coś po swojemu
+      'Mod-z': always(undo), 'Shift-Mod-z': always(redo), 'Mod-y': always(redo),
       'Mod-b': toggleMark(M.strong), 'Mod-i': toggleMark(M.em),
       'Enter': splitListItem(li), 'Tab': chainCommands(sinkListItem(li), colJump(1)), 'Shift-Tab': chainCommands(liftListItem(li), colJump(-1)),
       'Mod-Enter': chainCommands(colBreak, pageBreak), 'Backspace': chainCommands(dropEmptyFirst, colMerge, gapBack(false)), 'Alt-Backspace': gapBack(true), 'Ctrl-Backspace': gapBack(true),
@@ -381,6 +384,7 @@ export function createEditor(mount, opts = {}) {
     // widok stron: miejsca, w których zaczyna się następna strona ({ pos, inline, skip, forced })
     setBreaks(list) { const size = view.state.doc.content.size; view.dispatch(view.state.tr.setMeta(pagesKey, list.filter(b => b.pos >= 0 && b.pos <= size)).setMeta('addToHistory', false)); },
     breaks: () => pagesKey.getState(view.state).find().map(d => d.from),
+    canUndo: () => undoDepth(view.state) > 0, canRedo: () => redoDepth(view.state) > 0,
     // miejsce w piśmie: i-ty blok od góry, znak numer „off” jego tekstu (0 = przed całym blokiem; kolumn nie dzielimy w środku)
     posAt(i, off) {
       const d = view.state.doc; let pos = 0; if (i > d.childCount) return null;

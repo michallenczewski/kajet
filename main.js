@@ -235,12 +235,13 @@ function quitNow() { quitting = true; for (const w of BrowserWindow.getAllWindow
 
 /* ---------- menu ---------- */
 // Bez domyślnego menu Electrona (nie ma przeładowania okna). Cofnij i Ponów idą do edytora jako polecenia,
-// bo historię zmian prowadzi edytor, a nie przeglądarka.
+// bo historię zmian prowadzi edytor, a nie przeglądarka. Skróty ⌘Z / ⇧⌘Z menu tylko pokazuje (registerAccelerator: false):
+// klawisze obsługuje samo okno, bo droga przez menu bywała zawodna (⌘Z nie cofał).
 function setMenu() {
   if (!isMac) { Menu.setApplicationMenu(null); return; }
-  const cmd = c => () => { const w = BrowserWindow.getFocusedWindow(); if (w) w.webContents.send('menu-cmd', c); };
+  const cmd = c => (item, win) => { const w = win || BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]; if (w) w.webContents.send('menu-cmd', c); };
   const t = [{ role: 'appMenu' }, { role: 'fileMenu' },
-    { label: 'Edit', submenu: [{ label: 'Undo', accelerator: 'Cmd+Z', click: cmd('undo') }, { label: 'Redo', accelerator: 'Shift+Cmd+Z', click: cmd('redo') }, { type: 'separator' },
+    { label: 'Edit', submenu: [{ label: 'Undo', accelerator: 'Cmd+Z', registerAccelerator: false, click: cmd('undo') }, { label: 'Redo', accelerator: 'Shift+Cmd+Z', registerAccelerator: false, click: cmd('redo') }, { type: 'separator' },
       { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'pasteAndMatchStyle' }, { role: 'selectAll' }] },
     { label: 'View', submenu: [{ role: 'togglefullscreen' }] }, { role: 'windowMenu' }];
   if (!app.isPackaged) t.push({ label: 'Rozwój', submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }] });

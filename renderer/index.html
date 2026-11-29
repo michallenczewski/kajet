@@ -16,6 +16,9 @@
   <span id="hspace"></span>
   <div id="doc"><button class="tx" id="docName" data-tip="Zmień nazwę"></button><input id="docIn" type="text" spellcheck="false" autocomplete="off" hidden><span id="saved"></span></div>
   <span class="gap"></span>
+  <button class="ib" id="undoBtn" data-tip="Cofnij" data-key="mod+Z" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3 2.5 6l3 3"/><path d="M2.5 6h7a4 4 0 0 1 0 8H6"/></svg></button>
+  <button class="ib" id="redoBtn" data-tip="Ponów" data-key="mod+shift+Z" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 3l3 3-3 3"/><path d="M13.5 6h-7a4 4 0 0 0 0 8H10"/></svg></button>
+  <span class="sep" id="undoSep"></span>
   <div class="fmt">
     <button class="ib" data-cmd="h" data-tip="Nagłówek"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4 3.5v9M12 3.5v9M4 8h8"/></svg></button>
     <button class="ib" data-cmd="bold" data-tip="Pogrubienie" data-key="mod+B"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 3.5h3.4a2.2 2.2 0 0 1 0 4.4H5z"/><path d="M5 7.9h4a2.3 2.3 0 0 1 0 4.6H5z"/></svg></button>
