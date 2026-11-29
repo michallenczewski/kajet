@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="pl" class="frame-mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kajet — makieta: pole pisania i cofanie</title>
+<!-- Makieta korzysta z prawdziwego wyglądu programu (../renderer/style.css) i dokłada tylko to, co nowe:
+     przyciski Cofnij / Ponów w górnym pasku i pole pisania oddzielone od pasków (jak obszar roboczy w Modo i Rysiu). -->
+<link rel="stylesheet" href="../renderer/style.css">
+<style>
+#ed .ProseMirror{white-space:normal}
+
+/* ---------- NOWE: pole pisania oddzielone od pasków ---------- */
+/* wariant A „ramka”: obrys jak #view w Modo i Rysiu (1 px, promień 10 px), tło jak całe okno */
+body.v-frame main{margin:1px 12px 12px 0;border-radius:10px;box-shadow:0 0 0 1px var(--line);overflow:hidden}
+/* wariant B „karta”: jak notatka obok — jaśniejsze tło karty i jej obrys */
+body.v-card main{margin:1px 12px 12px 0;border-radius:12px;background:var(--card);box-shadow:0 0 0 1px var(--cardline);overflow:hidden}
+body.v-card #count,body.v-card #zoom{background:var(--card)}
+/* przy otwartej notatce obok: między polem pisania a notatką ten sam odstęp 12 px co od listy */
+body.v-frame:not(.nonote) main,body.v-card:not(.nonote) main{margin-right:0}
+body.v-frame:not(.nonote) #side,body.v-card:not(.nonote) #side{padding-left:12px}
+/* pole ma już własny brzeg, więc tekst nie potrzebuje dużego odstępu od góry */
+body.v-frame .ProseMirror,body.v-card .ProseMirror{padding-top:28px}
+
+/* ---------- NOWE: Cofnij / Ponów ---------- */
+#undoBtn,#redoBtn{flex:none}
+
+/* powiększenie (jak w programie) */
+#zoom{position:absolute;right:20px;bottom:7px;display:flex;align-items:center;padding:2px;border-radius:9px;background:var(--bg);z-index:3}
+#zoom .ib{width:26px;height:24px}
+#zoom .tx{height:24px;min-width:46px;padding:0 4px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* sterowanie makietą (nie jest częścią programu) */
+#mk{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:80;display:flex;align-items:center;gap:10px;padding:5px 6px 5px 12px;border-radius:11px;background:var(--menu);box-shadow:var(--menush);font-size:12px;color:var(--muted);white-space:nowrap}
+#mk .grp{display:flex;gap:2px;padding:2px;border-radius:8px;background:var(--soft)}
+#mk .grp button{height:22px;padding:0 9px;border-radius:6px;color:var(--muted);transition:color .15s}
+#mk .grp button.on{background:var(--pill);box-shadow:var(--pillsh);color:var(--text)}
+.lights{position:fixed;left:18px;top:20px;display:flex;gap:8px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+</style>
+</head>
+<body class="v-frame">
+<div class="lights"><i></i><i></i><i></i></div>
+
+<header>
+  <button class="ib" id="sideBtn" aria-pressed="true" data-tip="Lista pism i notatek"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M6.5 3.5v9"/></svg></button>
+  <span id="hspace"></span>
+  <div id="doc"><button class="tx" id="docName">Wniosek o naprawę oświetlenia</button><span id="saved">Zapisano</span></div>
+  <span class="gap"></span>
+  <!-- NOWE: Cofnij / Ponów — ikony z Rysia; Ponów wyszarzony, gdy nie ma czego ponowić -->
+  <button class="ib" id="undoBtn" data-tip="Cofnij (⌘Z)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3 2.5 6l3 3"/><path d="M2.5 6h7a4 4 0 0 1 0 8H6"/></svg></button>
+  <button class="ib" id="redoBtn" data-tip="Ponów (⇧⌘Z)" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 3l3 3-3 3"/><path d="M13.5 6h-7a4 4 0 0 0 0 8H10"/></svg></button>
+  <span class="sep"></span>
+  <div class="fmt">
+    <button class="ib" data-tip="Nagłówek"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4 3.5v9M12 3.5v9M4 8h8"/></svg></button>
+    <button class="ib" data-tip="Pogrubienie (⌘B)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 3.5h3.4a2.2 2.2 0 0 1 0 4.4H5z"/><path d="M5 7.9h4a2.3 2.3 0 0 1 0 4.6H5z"/></svg></button>
+    <button class="ib" data-tip="Kursywa (⌘I)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M7 3.5h4.5M4.5 12.5H9M9.6 3.5l-2.7 9"/></svg></button>
+    <button class="ib" data-tip="Lista punktowana"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M6.5 4h7M6.5 8h7M6.5 12h7"/><path d="M2.8 4h.4M2.8 8h.4M2.8 12h.4" stroke-width="1.8"/></svg></button>
+    <button class="ib" data-tip="Lista numerowana"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M6.5 4h7M6.5 8h7M6.5 12h7"/><path d="M3 2.9v2.2M3 6.9v2.2M3 10.9v2.2"/></svg></button>
+    <button class="ib" data-tip="Cytat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3.5 3.5v9" stroke-width="2"/><path d="M7 5h6.5M7 8h6.5M7 11h4"/></svg></button>
+    <button class="ib" data-tip="Dwie kolumny"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 4h4.5M2.5 8h4.5M2.5 12h3"/><path d="M9 4h4.5M9 8h4.5M9 12h3"/></svg></button>
+    <button class="ib" data-tip="Wyrównanie"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 4h11M2.5 8h7M2.5 12h9.5"/></svg></button>
+  </div>
+  <span class="sep"></span>
+  <button class="ib" data-tip="Pokaż strony (⇧⌘L)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12"/></svg></button>
+  <button class="ib" data-tip="Podgląd wydruku, druk i PDF"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10V2.5M5 5.5l3-3 3 3"/><path d="M3 10v3h10v-3"/></svg></button>
+  <button class="ib" id="noteBtn" aria-pressed="false" data-tip="Notatka obok"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M9.5 3.5v9"/></svg></button>
+  <button class="ib" data-tip="Ustawienia"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 5.5h11M2.5 10.5h11"/><circle cx="6" cy="5.5" r="1.8" fill="var(--bg)"/><circle cx="10.5" cy="10.5" r="1.8" fill="var(--bg)"/></svg></button>
+</header>
+
+<aside>
+  <label class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/></svg><input type="search" placeholder="Szukaj we wszystkim"><kbd>⌘F</kbd></label>
+  <div id="lists">
+    <div class="sechead"><b>Pisma</b><i>3</i><button class="ib"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg></button></div>
+    <ul class="nav">
+      <li class="sel" data-name="a"><span class="t">Wniosek o naprawę oświetlenia</span><span class="m">dzisiaj</span></li>
+      <li data-name="b"><span class="t">Odwołanie od rozliczenia wody</span><span class="m">18 lis</span></li>
+      <li data-name="c"><span class="t">Zgoda na montaż markizy</span><span class="m">2 lis</span></li>
+    </ul>
+    <div class="sechead"><b>Notatki</b><i>2</i><button class="ib"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg></button></div>
+    <ul class="nav">
+      <li data-name="d"><span class="t">Zarząd — kontakty i terminy</span><span class="m">Administrator: p. Wójcik, tel. 22 555 01 43</span></li>
+      <li data-name="e"><span class="t">Sprawy na zebranie</span><span class="m">światło na klatce B domofon</span></li>
+    </ul>
+  </div>
+  <button id="folder">&lrm;~/Dokumenty/Kajet</button>
+</aside>
+
+<main>
+  <div id="scroll"><div class="sheet" id="ed"><div class="ProseMirror" contenteditable="true" spellcheck="false">
+    <div class="cols">
+      <div class="col"><p>Anna Nowak<br>ul. Zielna 14 m. 23<br>00-108 Warszawa</p></div>
+      <div class="col"><p>Warszawa, 29 listopada 2026</p><p>Zarząd Wspólnoty Mieszkaniowej<br>„Zielna 14”<br>ul. Zielna 14, 00-108 Warszawa</p></div>
+    </div>
+    <h1>Wniosek o naprawę oświetlenia w&nbsp;klatce B</h1>
+    <p>Szanowni Państwo,</p>
+    <p>zwracam się z prośbą o <strong>pilną naprawę oświetlenia</strong> na klatce schodowej B. Od trzech tygodni na półpiętrach między drugim a czwartym piętrem nie działa żadna lampa, a wieczorem schody są zupełnie ciemne. Mieszka tu kilkoro starszych osób, dla których to realne zagrożenie.</p>
+    <h2>Co nie działa</h2>
+    <ul><li>lampy na półpiętrach 2–3 i 3–4,</li><li>czujnik ruchu przy wejściu od podwórza,</li><li>wyłącznik przy windzie na parterze.</li></ul>
+    <p>Sprawę zgłaszałam telefonicznie 6 i 14 listopada. Za każdym razem usłyszałam, że elektryk przyjdzie w tym tygodniu.</p>
+    <p>Proszę o naprawę do <em>12 grudnia</em> oraz o informację, którego dnia elektryk będzie w budynku.</p>
+  </div></div></div>
+  <div id="count">141 słów · 1 strona</div>
+  <div id="zoom">
+    <button class="ib" data-tip="Pomniejsz kartkę (⌘−)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4.5 8h7"/></svg></button>
+    <button class="tx">100%</button>
+    <button class="ib" data-tip="Powiększ kartkę (⌘+)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4.5 8h7M8 4.5v7"/></svg></button>
+  </div>
+</main>
+
+<section id="side">
+  <div class="card">
+    <div class="cardhead"><span>Sprawy na zebranie</span></div>
+    <div id="noteScroll"><div class="sheet small"><div class="ProseMirror">
+      <h1>Sprawy na zebranie</h1>
+      <ul><li>światło na klatce B</li><li>domofon — wymiana kaset</li><li>stojaki na rowery od podwórza</li></ul>
+    </div></div></div>
+  </div>
+</section>
+
+<div id="mk"><span>Makieta</span>
+  <div class="grp" id="mkView"><button data-v="now">Jak teraz</button><button data-v="frame" class="on">A. Ramka</button><button data-v="card">B. Karta</button></div>
+  <div class="grp" id="mkNote"><button data-v="0" class="on">Bez notatki</button><button data-v="1">Z notatką obok</button></div>
+  <div class="grp" id="mkTheme"><button data-v="" class="on">Jasny</button><button data-v="dark">Ciemny</button></div>
+</div>
+<div id="hint" role="tooltip"></div>
+
+<script>
+// reakcje przycisków i podpowiedzi jak w programie (skrót z renderer/app.js)
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest && e.target.closest('.ib, .tx, .tb, .nav li[data-name], #folder'); if (!b || e.button || b.disabled) return;
+  b.classList.add('wcis'); const t0 = performance.now();
+  const up = () => { removeEventListener('pointerup', up); removeEventListener('pointercancel', up); setTimeout(() => b.classList.remove('wcis'), Math.max(0, 90 - (performance.now() - t0))); };
+  addEventListener('pointerup', up); addEventListener('pointercancel', up);
+});
+let hintT = 0, hintEl = null, hintLast = 0;
+function hintShow(el) {
+  const h = document.getElementById('hint'), t = el.dataset.tip || ''; if (!t) return;
+  const m = t.match(/^(.*?)\s*\(([^)]+)\)$/);
+  h.innerHTML = ''; const n = document.createElement('span'); n.textContent = m ? m[1] : t; h.appendChild(n);
+  if (m) { const k = document.createElement('kbd'); k.textContent = m[2]; h.appendChild(k); }
+  h.classList.add('on'); const r = el.getBoundingClientRect(), w = h.offsetWidth;
+  h.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px'; h.style.top = (r.bottom + 6) + 'px';
+}
+function hintHide() { clearTimeout(hintT); if (hintEl) hintLast = Date.now(); hintEl = null; document.getElementById('hint').classList.remove('on'); }
+document.addEventListener('pointerover', e => { const el = e.target.closest && e.target.closest('.ib'); if (!el || el === hintEl) return; hintHide(); hintEl = el; hintT = setTimeout(() => { if (hintEl === el) hintShow(el); }, Date.now() - hintLast < 400 ? 0 : 500); });
+document.addEventListener('pointerout', e => { const el = e.target.closest && e.target.closest('.ib'); if (el && el === hintEl && !el.contains(e.relatedTarget)) hintHide(); });
+addEventListener('pointerdown', hintHide, true);
+
+// ---------- tylko makieta ----------
+const $ = s => document.querySelector(s);
+function pick(grp, v) { for (const b of grp.children) b.classList.toggle('on', b.dataset.v === v); }
+function setView(v) { document.body.classList.remove('v-now', 'v-frame', 'v-card'); document.body.classList.add('v-' + v); pick($('#mkView'), v); }
+function setNote(v) { document.body.classList.toggle('nonote', !v); $('#noteBtn').setAttribute('aria-pressed', !!v); pick($('#mkNote'), v ? '1' : '0'); }
+$('#mkView').onclick = e => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); };
+$('#mkNote').onclick = e => { const b = e.target.closest('button'); if (b) setNote(b.dataset.v === '1'); };
+$('#noteBtn').onclick = () => setNote(document.body.classList.contains('nonote'));
+$('#mkTheme').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.v) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme; pick($('#mkTheme'), b.dataset.v); };
+$('#sideBtn').onclick = () => { const off = !document.body.classList.contains('noside'); document.body.classList.toggle('noside', off); $('#sideBtn').setAttribute('aria-pressed', !off); };
+// Cofnij / Ponów: w makiecie tylko przełączają, który z nich jest dostępny
+$('#undoBtn').onclick = () => { $('#redoBtn').disabled = false; };
+$('#redoBtn').onclick = () => { $('#redoBtn').disabled = true; };
+setNote(false);
+const u = new URLSearchParams(location.search); if (u.get('widok')) setView(u.get('widok')); if (u.get('notatka')) setNote(true); if (u.get('motyw') === 'dark') $('#mkTheme').children[1].click();
+</script>
+</body>
+</html>
