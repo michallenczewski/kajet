@@ -69,6 +69,8 @@ Eksportu do DOCX jeszcze nie ma (ostatni, opcjonalny punkt zakresu v1).
 - ⌘Z / ⇧⌘Z (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y) obsługuje sam edytor (keymap w `editor.js`), zawsze z „obsłużone”, żeby przeglądarka nie cofała po swojemu. Menu programu na Macu tylko pokazuje te skróty (`registerAccelerator: false` w `main.js`) i wysyła polecenie przy kliknięciu myszą. Wcześniej skrót szedł wyłącznie przez menu i ⌘Z potrafił nie cofać (listopad 2026). W polach nazwy i szukania ⌘Z obsługuje `app.js` (`execCommand`).
 - Przyciski Cofnij / Ponów w górnym pasku (ikony z Rysia) są wyszarzone, gdy nie ma czego cofnąć albo ponowić (`canUndo` / `canRedo`).
 - Odświeżenie pisma z dysku po powrocie do okna nie wczytuje treści na nowo, gdy jest taka sama — wczytanie kasowałoby historię cofania.
+- Notatka obok (`.card`) ma ten sam wygląd co pole pisania: tło okna, obrys 1 px, promień 10 px.
+- Pasek przewijania widać tylko podczas przewijania i sekundę po nim (klasa `.scrolling` nadawana w `app.js`, `SCROLL_HIDE`). Pasek nie ma płynnego zanikania — przeglądarka nie animuje pasków przewijania.
 - Pole pisania (`main`) jest oddzielone od pasków jak obszar roboczy w Modo i Rysiu: obrys 1 px, promień 10 px, tło okna, 12 px od notatki obok i od brzegów okna.
 
 ## Strony podczas pisania i powiększenie kartki

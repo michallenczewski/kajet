@@ -758,6 +758,14 @@ setPages(store.get('pages', false));
 document.fonts.ready.then(() => { pagesFor = null; count(); });   // kartki liczone przed wczytaniem kroju miałyby inne wiersze
 const ready = start().then(() => { if (main.doc) main.ed.focus(); });
 
+/* ---------- pasek przewijania znika po chwili ---------- */
+// przewijany element dostaje na czas przewijania klasę .scrolling (style.css pokazuje wtedy pasek); sekundę po ostatnim ruchu znika
+const SCROLL_HIDE = 1000;
+addEventListener('scroll', e => {
+  const el = e.target; if (!el || el.nodeType !== 1) return;
+  el.classList.add('scrolling'); clearTimeout(el._scrollT); el._scrollT = setTimeout(() => el.classList.remove('scrolling'), SCROLL_HIDE);
+}, true);
+
 /* ---------- polecenia do testów (umiejętność `test-w-przegladarce`) ---------- */
 window.kajetTest = {
   ready: () => ready,
@@ -912,6 +920,12 @@ window.kajetTest = {
     setPreview(false); ok(!document.body.classList.contains('preview') && getComputedStyle($('#desk')).display === 'none', 'wyjście z podglądu wraca do pisania');
     preparePrint(); ok($('#printRoot .paper') && $('#pgnum').textContent.includes('counter(page)'), 'kartka do druku jest przygotowana, z numerami stron');
     main.ed.set('a'); preparePrint(); ok(!$('#pgnum').textContent, 'jednostronicowe pismo drukuje się bez numeru strony');
+    // 14. pasek przewijania znika po chwili
+    main.ed.set(Array.from({ length: 80 }, (x, i) => 'Akapit ' + i).join('\n\n')); main.dirty = false; $('#scroll').scrollTop = 0; await wait(20);
+    $('#scroll').scrollTop = 200; let seen = false; for (let t = 0; t < 30 && !seen; t++) { await wait(20); seen = $('#scroll').classList.contains('scrolling'); }   // zdarzenie przewinięcia przychodzi z następną klatką
+    ok(seen, 'podczas przewijania pasek przewijania jest widoczny');
+    await wait(SCROLL_HIDE + 150); ok(!$('#scroll').classList.contains('scrolling'), 'po chwili pasek przewijania znika');
+    main.ed.set(''); main.dirty = false; $('#scroll').scrollTop = 0;
     // 13. cofanie: skrót w edytorze (także w programie na Macu), przyciski w górnym pasku
     main.ed.set('Początek.'); main.dirty = false; main.ed.focus(); main.ed.end(); syncFmt();
     ok($('#undoBtn').disabled && $('#redoBtn').disabled, 'w świeżo otwartym piśmie Cofnij i Ponów są wyszarzone');
