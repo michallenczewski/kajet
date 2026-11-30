@@ -78,6 +78,15 @@ md.core.ruler.before('inline', 'wyrownanie', state => {
     t[i].content = c; t[i - 1].attrSet('align', a);
   }
 });
+// Pusty wiersz (pusty akapit) to w pliku akapit z samym „&nbsp;” — zwykły Markdown; w edytorze jest naprawdę pusty.
+// Kilka takich wierszy w jednym akapicie (Shift+Enter) to „&nbsp;” w każdym wierszu. Dotyczy pisma i kolumn, nie list i cytatów.
+md.core.ruler.before('wyrownanie', 'pusty_wiersz', state => {
+  const t = state.tokens; let inner = 0;
+  for (let i = 0; i < t.length; i++) {
+    if (/^(list_item|blockquote)_open$/.test(t[i].type)) inner++; else if (/^(list_item|blockquote)_close$/.test(t[i].type)) inner--;
+    else if (!inner && t[i].type === 'inline' && t[i - 1].type === 'paragraph_open' && /^&nbsp;(?:\\\n&nbsp;)*$/.test(t[i].content)) t[i].content = t[i].content.replace(/&nbsp;/g, '');
+  }
+});
 const parser = new MarkdownParser(schema, md, { ...defaultMarkdownParser.tokens,
   paragraph: { block: 'paragraph', getAttrs: tok => ({ align: tok.attrGet('align') }) },
   heading: { block: 'heading', getAttrs: tok => ({ level: +tok.tag.slice(1), align: tok.attrGet('align') }) },
@@ -90,6 +99,16 @@ export const parse = text => { try { return parser.parse(String(text || '')) || 
 // Zwykły tekst, który wygląda jak nasz znacznik („->” na początku, „<-” na końcu, wiersz „:::” albo „+++”), dostaje ukośnik,
 // żeby po ponownym wczytaniu został tekstem.
 const MARK_LINE = /^(:::|\+\+\+)/;
+// akapit bez treści: nic, zwykłe spacje albo same łamania wiersza; link, kod i twarda spacja (U+00A0) to już treść
+const isBlank = n => { if (n.type !== N.paragraph) return false; let ok = true; n.forEach(c => { if (!(c.type === N.hard_break || (c.isText && !c.marks.length && /^[ \t]*$/.test(c.text)))) ok = false; }); return ok; };
+const breaksIn = n => { let k = 0; n.forEach(c => { if (c.type === N.hard_break) k++; }); return k; };
+// pusty wiersz zapisujemy w piśmie i w kolumnach; nie na samym końcu pisma i nie wtedy, gdy kolumna jest po prostu pusta
+const keepBlank = (parent, index) => {
+  if (parent.type === N.column) return parent.childCount > 1;
+  if (parent.type !== schema.topNodeType) return false;
+  for (let i = index + 1; i < parent.childCount; i++) if (!isBlank(parent.child(i))) return true;
+  return false;
+};
 const arrows = (state, node, inline, heading) => {
   const a = node.content.size ? node.attrs.align : null, t = node.textContent;   // pusty akapit nie niesie wyrównania (i tak się nie zapisuje)
   if (a) state.write('-> ');
@@ -102,7 +121,12 @@ const arrows = (state, node, inline, heading) => {
 const serializer = new MarkdownSerializer({ ...defaultMarkdownSerializer.nodes,
   // listy zapisujemy z myślnikiem („- ”), nie z gwiazdką — tak, jak pisze się je ręcznie
   bullet_list(state, node) { state.renderList(node, '  ', () => '- '); },
-  paragraph(state, node) { arrows(state, node, () => state.renderInline(node)); },
+  paragraph(state, node, parent, index) {
+    if (isBlank(node) && keepBlank(parent, index)) { state.write('&nbsp;'); for (let k = breaksIn(node); k > 0; k--) state.write('\\\n&nbsp;'); state.closeBlock(node); return; }
+    // sam napis „&nbsp;” wpisany ręcznie zostaje napisem (tylko zwykły tekst: przed linkiem czy pogrubieniem ukośnik by je zepsuł)
+    if (node.childCount === 1 && node.firstChild.isText && !node.firstChild.marks.length && !node.attrs.align && node.textContent.trim() === '&nbsp;') { state.write('\\&nbsp;'); state.closeBlock(node); return; }
+    arrows(state, node, () => state.renderInline(node));
+  },
   heading(state, node) { state.write(state.repeat('#', node.attrs.level) + ' '); arrows(state, node, () => state.renderInline(node, false), true); },
   hard_break(state, node, parent, index) {
     defaultMarkdownSerializer.nodes.hard_break(state, node, parent, index);
@@ -156,32 +180,53 @@ function toggleCols(state, dispatch) {
   }
   return true;
 }
+// Dzieli kolumnę w miejscu pos. Na brzegu akapitu dzieli między akapitami — przecięcie samego akapitu zostawiałoby po jednej
+// stronie pusty wiersz, a puste wiersze zapisują się w pliku i drukują.
+function splitColumn(tr, pos) {
+  const $p = tr.doc.resolve(pos), d = colDepth($p), i = $p.index(d), more = i + 1 < $p.node(d).childCount;
+  if ($p.depth === d + 1) {
+    let at = -1;
+    if (!$p.parent.content.size && i > 0 && more) { at = $p.before(); tr.delete(at, $p.after()); }   // pusty wiersz z kursorem staje się miejscem podziału
+    else if ($p.parentOffset === 0 && i > 0) at = $p.before();
+    else if ($p.parentOffset === $p.parent.content.size && more) at = $p.after();
+    if (at >= 0) { tr.split(at, 1); const $at = tr.doc.resolve(at + 2); return tr.setSelection(Selection.findFrom($at, 1, true) || Selection.near($at, 1)); }
+  }
+  return tr.split(pos, $p.depth - d + 1);
+}
+// Skleja dwie kolumny w jedną. Pustej kolumny nie dokleja (jej jedyny akapit zostałby w tekście jako pusty wiersz), tylko ją usuwa.
+function joinColumns(tr, colsPos, cols) {
+  const a = cols.child(0), b = cols.child(1), mid = colsPos + 1 + a.nodeSize;
+  if (isEmptyCol(b)) { const inB = tr.selection.from > mid; tr.delete(mid, mid + b.nodeSize); return inB ? tr.setSelection(Selection.near(tr.doc.resolve(mid - 1), -1)) : tr; }
+  if (isEmptyCol(a)) { const inA = tr.selection.from < mid; tr.delete(colsPos + 1, mid); return inA ? tr.setSelection(Selection.near(tr.doc.resolve(colsPos + 2), 1)) : tr; }
+  return tr.join(mid);
+}
 // Ręczny podział: wszystko od kursora idzie do prawej kolumny (jak „podział kolumny” w Wordzie).
 function colBreak(state, dispatch) {
   const { $from } = state.selection, d = colDepth($from); if (!d) return false;
   if ($from.node(d - 1).childCount > 1) return colJump(1)(state, dispatch) || true;   // podział już jest: przejście do prawej kolumny
-  if (dispatch) dispatch(state.tr.split($from.pos, $from.depth - d + 1).scrollIntoView());
+  if (dispatch) dispatch(splitColumn(state.tr, $from.pos).scrollIntoView());
   return true;
 }
 // „Tekst przelewa się sam”: poza kolumnami zakłada je, przy ręcznym podziale skleja kolumny (z dowolnego miejsca).
 function colFlow(state, dispatch) {
   const { $from } = state.selection, d = colDepth($from); if (!d) return toggleCols(state, dispatch);
   const cols = $from.node(d - 1); if (cols.childCount < 2) return true;
-  if (dispatch) dispatch(state.tr.join($from.before(d - 1) + 1 + cols.child(0).nodeSize).scrollIntoView());
+  if (dispatch) dispatch(joinColumns(state.tr, $from.before(d - 1), cols).scrollIntoView());
   return true;
 }
 // „Podziel w miejscu kursora”: w kolumnach z ręcznym podziałem przenosi podział tam, gdzie stoi kursor.
 function colSplitHere(state, dispatch) {
   const { $from } = state.selection, d = colDepth($from); if (!d) return false;
   const cols = $from.node(d - 1); if (cols.childCount < 2) return colBreak(state, dispatch);
-  if (dispatch) { const tr = state.tr.join($from.before(d - 1) + 1 + cols.child(0).nodeSize), pos = tr.mapping.map($from.pos), $p = tr.doc.resolve(pos); dispatch(tr.split(pos, $p.depth - colDepth($p) + 1).scrollIntoView()); }
+  if (isEmptyCol($from.node(d))) return true;   // w pustej kolumnie nie ma czego dzielić
+  if (dispatch) { const tr = joinColumns(state.tr, $from.before(d - 1), cols), pos = tr.mapping.map($from.pos); dispatch(splitColumn(tr, pos).scrollIntoView()); }
   return true;
 }
 // Backspace na samym początku prawej kolumny zdejmuje ręczny podział: tekst znowu płynie sam.
 function colMerge(state, dispatch) {
   const { $from, empty } = state.selection, d = colDepth($from);
   if (!d || !empty || $from.index(d - 1) !== 1 || $from.pos !== $from.start(d) + ($from.depth - d)) return false;
-  if (dispatch) dispatch(state.tr.join($from.before(d)).scrollIntoView());
+  if (dispatch) dispatch(joinColumns(state.tr, $from.before(d - 1), $from.node(d - 1)).scrollIntoView());
   return true;
 }
 // Tab i Shift+Tab przechodzą między lewą a prawą kolumną

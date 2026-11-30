@@ -260,6 +260,9 @@ kbd.k{font:500 11px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans
 .paper h1{font-variation-settings:"opsz" 28}
 .paper h2{font-variation-settings:"opsz" 15}
 .paper p,.paper li,.paper blockquote{orphans:2;widows:2}
+/* puste wiersze (paperHtml): kilka w jednym akapicie trzyma się razem, a te pod śródtytułem trzymają się tekstu pod nimi */
+.paper p.blank{break-inside:avoid}
+.paper p.keep{break-after:avoid}
 .paper .cols::before{display:none}
 /* porcje przelewających się kolumn (flowColumns w app.js): każda mieści się na jednej stronie, kolejna zaczyna następną */
 .paper .cols.chunk{break-inside:avoid}

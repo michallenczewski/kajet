@@ -289,17 +289,28 @@ function count() {
   $('#count').textContent = w + ' ' + _t(plural(w, 'słowo', 'słowa', 'słów')) + (pages && pagesFor === main.doc ? ' · ' + pages + ' ' + _t(plural(pages, 'strona', 'strony', 'stron')) : '');
   // liczba stron liczy się chwilę po ostatniej zmianie (wymaga ułożenia całego pisma na kartkach)
   // przy włączonych stronach to samo przeliczenie ustawia też odstępy między kartkami, więc robi się szybciej
-  clearTimeout(pagesT); pagesT = setTimeout(() => { if (!main.doc) return; let n; if (pagesOn()) { const lay = pageLayout(); n = lay.n; applyPages(lay); } else n = countPages(paperHtml()); if (n !== pages || pagesFor !== main.doc) { pages = n; pagesFor = main.doc; count(); } }, pagesFor !== main.doc ? 30 : pagesOn() ? 150 : 500);
+  clearTimeout(pagesT); pagesT = setTimeout(() => { if (!main.doc) return; let n; if (pagesOn()) { const lay = pageLayout(); n = lay.pages; applyPages(lay); } else n = countPages(paperHtml()); if (n !== pages || pagesFor !== main.doc) { pages = n; pagesFor = main.doc; count(); } }, pagesFor !== main.doc ? 30 : pagesOn() ? 150 : 500);
 }
 
 /* ---------- kartki: podział na strony, podgląd wydruku, druk ---------- */
 // Pole tekstu kartki A4 z marginesem 25 mm to 160 × 247 mm. Podział na strony liczy przeglądarka: treść płynie przez kolumny
 // tej wielkości (.flow w style.css), każda kolumna to jedna strona — z tymi samymi zasadami łamania co prawdziwy wydruk.
 const MM = 96 / 25.4, PAGE_W = 160 * MM, PAGE_GAP = 40 * MM;
+const blankP = p => p.tagName === 'P' && !p.textContent.trim() && !p.querySelector('img');
 function paperHtml(tag) {
   const t = document.createElement('div'); t.innerHTML = main.ed.html();
   if (tag) [...t.children].forEach((c, i) => { c.dataset.i = i; });   // numer bloku w piśmie — po nim widok stron odnajduje miejsce podziału
-  for (const p of t.querySelectorAll('p')) if (!p.textContent.trim() && !p.querySelector('img')) p.remove();   // pusty akapit nie zapisuje się w pliku, więc i nie drukuje
+  // puste wiersze zajmują miejsce także na kartce; tylko te z samego końca pisma się nie drukują (nie dają pustej strony).
+  // Widok stron (tag) liczy i te końcowe, bo może na nich stać kursor.
+  if (!tag) while (t.lastElementChild && blankP(t.lastElementChild)) t.lastElementChild.remove();
+  let end = t.lastElementChild; while (end && blankP(end)) end = end.previousElementSibling;
+  // śródtytuł trzyma się tekstu także przez puste wiersze (keep); puste wiersze z końca pisma nie ciągną go na następną stronę
+  if (end && end.nextElementSibling && /^H\d$/.test(end.tagName)) end.style.breakAfter = 'auto';
+  let tailing = false;
+  for (const p of t.children) {
+    if (blankP(p)) { const prev = p.previousElementSibling; p.classList.add('blank'); if (!tailing && prev && (/^H\d$/.test(prev.tagName) || prev.classList.contains('keep'))) p.classList.add('keep'); }
+    if (p === end) tailing = true;
+  }
   return flowColumns(t.innerHTML);
 }
 // Kolumny, w których tekst sam się przelewa: na ekranie układa je przeglądarka (CSS column-count), ale na kartce nie można jej
@@ -408,7 +419,8 @@ function pageLayout() {
   const pitch = PAGE_W + PAGE_GAP, n = Math.max(1, Math.round((f.scrollWidth + PAGE_GAP) / pitch)), left = f.getBoundingClientRect().left;
   const col = r => Math.floor((r.left - left + 1) / pitch), out = [], range = document.createRange();   // która kolumna (strona): liczy się lewa krawędź, także dla pojedynczej litery w środku wiersza
   const add = (i, off, forced, once) => { const last = out[out.length - 1]; if (last && last.i === i && last.off === off) { if (!once && !last.once) last.skip++; } else out.push({ i, off, skip: 0, forced: !!forced, once: !!once }); };
-  let cur = 0;
+  let cur = 0, used = 1, last = f.lastElementChild; while (last && blankP(last)) last = last.previousElementSibling;   // pages: strony na wydruku, bez pustych wierszy z końca
+  if (last) { const lr = last.getClientRects(); if (lr.length) used = col(lr[lr.length - 1]) + 1; }
   for (const el of f.children) {
     const i = +el.dataset.i, rs = el.getClientRects(); if (!rs.length || !el.dataset.i) continue;
     const c0 = col(rs[0]), c1 = col(rs[rs.length - 1]), cols = el.classList.contains('cols'), prev = el.previousElementSibling;
@@ -430,11 +442,12 @@ function pageLayout() {
             const c = col(rc); if (c > cur) { for (let q = cur; q < c; q++) add(i, idx); cur = c; }
           }
         }
+        for (; cur < c1; cur++) add(i + 1, 0);   // na następną stronę przeszły same łamania wiersza: granica nie może przepaść
       }
       cur = Math.max(cur, c1);
     }
   }
-  m.textContent = ''; return { n, breaks: out };
+  m.textContent = ''; return { n, pages: used, breaks: out };
 }
 const edShown = () => $('#scroll').clientWidth > 0;   // edytor widać (nie jest schowany przez podgląd wydruku ani brak pisma)
 function applyPages(lay) {
@@ -453,7 +466,7 @@ function fitGaps() {
     // tekst wychodzi poza dolny margines kartki (podział jest nieaktualny albo edytor ułożył wiersze inaczej niż kartka próbna):
     // dolny odstęp poprzedniego akapitu się nie liczy, bo na kartce znika na końcu strony
     const prev = g.tagName === 'DIV' && g.previousElementSibling, tail = prev ? parseFloat(getComputedStyle(prev).marginBottom) || 0 : 0;
-    over = Math.max(over, y - tail - start - PAGE_H);
+    if (!(prev && prev.classList.contains('cols'))) over = Math.max(over, y - tail - start - PAGE_H);   // kolumny dłuższe niż strona z założenia wystają
     let ft = y + Math.max(0, PAGE_H - (y - start)) + M + SHEET_GAP;
     for (let s = +g.dataset.skip || 0; s > 0; s--) { tops.push(ft); ft += A4 + SHEET_GAP; }
     tops.push(ft); start = ft + M; g.style.height = (start - y) + 'px';
@@ -478,7 +491,7 @@ function setPages(v) {
   ed.classList.toggle('paper', v); ed.classList.toggle('onpages', v);
   main.ed.setMarks(!v && store.get('marks', false));   // ozdobniki zmieniają długość wierszy, więc na kartkach ich nie ma
   if (!v) { main.ed.setBreaks([]); ed.style.minHeight = ''; }
-  applyZoom(); if (v && main.doc) { const lay = pageLayout(); applyPages(lay); pages = lay.n; pagesFor = main.doc; count(); }
+  applyZoom(); if (v && main.doc) { const lay = pageLayout(); applyPages(lay); pages = lay.pages; pagesFor = main.doc; count(); }
   sc.scrollTop = at * sc.scrollHeight; return v;
 }
 // Powiększenie: osobno pamiętane dla zwykłego pisania i dla widoku stron. Na stronach 100% to kartka dopasowana do szerokości
@@ -935,7 +948,8 @@ window.kajetTest = {
     main.ed.set(Array.from({ length: 80 }, (x, i) => 'Akapit ' + i).join('\n\n')); main.dirty = false; $('#scroll').scrollTop = 0; await wait(20);
     $('#scroll').scrollTop = 200; $('#scroll').dispatchEvent(new Event('scroll')); const seen = $('#scroll').classList.contains('scrolling');   // zdarzenie wysłane od razu: przeglądarka w tle potrafi spóźnić własne o sekundę
     ok(seen, 'podczas przewijania pasek przewijania jest widoczny');
-    await wait(SCROLL_HIDE + 150); ok(!$('#scroll').classList.contains('scrolling'), 'po chwili pasek przewijania znika');
+    for (let t = 0; t < 40 && $('#scroll').classList.contains('scrolling'); t++) await wait(100);   // spóźnione zdarzenie przeglądarki może odliczanie zacząć od nowa
+    ok(!$('#scroll').classList.contains('scrolling'), 'po chwili pasek przewijania znika');
     main.ed.set(''); main.dirty = false; $('#scroll').scrollTop = 0;
     // 13. cofanie: skrót w edytorze (także w programie na Macu), przyciski w górnym pasku
     main.ed.set('Początek.'); main.dirty = false; main.ed.focus(); main.ed.end(); syncFmt();
@@ -962,6 +976,42 @@ window.kajetTest = {
     const b0 = main.ed.breaks(); main.ed.start(); main.ed.insertText('Nowy. '); ok(main.ed.breaks()[0] === b0[0] + 6, 'odstęp między kartkami przesuwa się razem z tekstem');
     await wait(350); ok(gaps().length === countPages(paperHtml()) - 1 && fills().every(h => h >= 0 && h < 100), 'po dopisaniu tekstu kartki układają się na nowo');
     main.ed.cmd('undo'); ok(main.ed.get() === longMd, 'cofnięcie w widoku stron cofa tekst, a nie odstępy');
+    // puste wiersze (same Entery) zajmują miejsce tak samo w edytorze, na kartce i w pliku (zgłoszenie z 30.11.2026)
+    { const inFrames = () => { const z = parseFloat($('#ed').style.zoom) || 1, t0 = $('#ed').getBoundingClientRect().top, fr = [...document.querySelectorAll('#frames i')].map(f => parseFloat(f.style.top));
+        return [...document.querySelectorAll('#ed .ProseMirror > p')].filter(p => !p.querySelector('.pgap')).every(p => { const r = p.getBoundingClientRect(), y0 = (r.top - t0) / z, y1 = (r.bottom - t0) / z; return fr.some(f => y0 >= f + 25 * MM - 2 && y1 <= f + 272 * MM + 2); }); };
+      const lines = n => Array.from({ length: n }, (x, i) => 'Wiersz ' + i).join('\n\n');
+      for (const n of [22, 23, 24, 25]) {
+        main.ed.set(lines(n) + '\n\n**Śródtytuł**\n\nDalej.'); const doc = main.ed.view.state.doc; let at = -1; doc.forEach((x, pos) => { if (x.textContent === 'Śródtytuł') at = pos + 1; });
+        main.ed.view.dispatch(main.ed.view.state.tr.setSelection(main.ed.view.state.selection.constructor.near(doc.resolve(at))));
+        for (let k = 1; k <= 4; k++) { main.ed.press('Enter'); applyPages(pageLayout()); ok(inFrames(), 'Enter nr ' + k + ' przed śródtytułem po ' + n + ' wierszach: tekst nie wychodzi poza kartkę'); }
+        const pg = countPages(paperHtml()), saved = main.ed.get(); main.ed.set(saved);
+        ok(main.ed.get() === saved && main.ed.view.state.doc.childCount === n + 6 && countPages(paperHtml()) === pg, 'puste wiersze zostają po zapisie i ponownym otwarciu (' + n + ')');
+      }
+      main.ed.set(lines(24)); main.ed.end(); for (let k = 0; k < 5; k++) { main.ed.press('Enter'); applyPages(pageLayout()); ok(inFrames(), 'Enter nr ' + (k + 1) + ' na końcu pełnej kartki: kursor nie wychodzi poza kartkę'); }
+      ok(main.ed.get() === lines(24) && countPages(paperHtml()) === 1 && pageLayout().pages === 1, 'puste wiersze na samym końcu nie zapisują się i nie dają pustej strony');
+      for (const t of ['a\n\n&nbsp;\n\n&nbsp;\n\nb', '&nbsp;\n\na', '::: kolumny\na\n\n&nbsp;\n\nb\n\n:::', '- x\n\n&nbsp;\n\nb', '- &nbsp;', '> &nbsp;']) { main.ed.set(t); const once = main.ed.get(); main.ed.set(once); ok(main.ed.get() === once && (/^[->] /.test(t) && !/b$/.test(t) || once === t), 'puste wiersze bez strat: ' + JSON.stringify(t) + ' → ' + JSON.stringify(once)); }
+      main.ed.set('a\n\n&nbsp;\n\nb'); ok(!/nbsp| /.test(main.ed.text()) && !/nbsp| /.test(plainText('a\n\n&nbsp;\n\nb')), 'zapis pustego wiersza nie jest widoczny jako tekst');
+      main.ed.set(''); main.ed.typeKeys('&nbsp;'); { const t = main.ed.get(); main.ed.set(t); } ok(main.ed.text() === '&nbsp;', 'napis „&nbsp;” wpisany ręcznie zostaje napisem');
+      // przypadki z recenzji: formatowanie, link i twarda spacja to treść, a Shift+Enter w pustym akapicie zostaje
+      for (const t of ['`&nbsp;`', '[ ](http://x)\n\nb', 'a\n\n\\&nbsp;\n\nb', 'a\n\n&nbsp;\\\n&nbsp;\\\n&nbsp;\n\nb']) { main.ed.set(t); ok(main.ed.get() === t, 'zapis bez strat: ' + JSON.stringify(t) + ' → ' + JSON.stringify(main.ed.get())); }
+      main.ed.set('a\n\n&nbsp;\\\n&nbsp;\n\nb'); ok(main.ed.view.state.doc.child(1).childCount === 1 && main.ed.view.state.doc.child(1).firstChild.type.name === 'hard_break', 'Shift+Enter w pustym akapicie wczytuje się jako łamanie wiersza');
+      for (const type of ['strong', 'em', 'link']) { const st = main.ed.view.state, m = st.schema.marks[type].create(type === 'link' ? { href: 'http://x' } : null); main.ed.view.dispatch(st.tr.replaceWith(0, st.doc.content.size, st.schema.nodes.paragraph.create(null, st.schema.text('&nbsp;', [m])))); ok(!/^\\/.test(main.ed.get()), 'napis z formatowaniem (' + type + ') nie dostaje ukośnika: ' + main.ed.get()); }
+      for (const n of [19, 20, 21, 22, 23, 24]) {
+        main.ed.set(lines(n) + '\n\n&nbsp;' + '\\\n&nbsp;'.repeat(5) + '\n\nPo przerwie.\n\nDalej.'); const l = pageLayout(); applyPages(l);
+        ok(l.breaks.length === l.n - 1 && inFrames(), 'pusty akapit z Shift+Enter po ' + n + ' wierszach nie gubi granicy strony');
+        main.ed.set(lines(n) + '\n\n## Śródtytuł\n\n&nbsp;\n\n&nbsp;\n\nTekst pod śródtytułem.'); const h = pageLayout(), b = h.breaks[0];
+        ok(!b || b.i <= n, 'śródtytuł trzyma się tekstu także przez puste wiersze (' + n + ', podział: ' + JSON.stringify(b) + ')');
+        main.ed.set(lines(n) + '\n\n## Koniec'); main.ed.end(); for (let k = 0; k < 4; k++) { main.ed.press('Enter'); ok(pageLayout().pages === countPages(paperHtml()), 'końcowe Entery pod śródtytułem nie zmieniają liczby stron (' + n + ')'); }
+      }
+      // kolumny: podział i sklejenie nie dopisują pustych wierszy
+      const cm = x => '::: kolumny\n' + x + '\n\n:::', caret = p => main.ed.view.dispatch(main.ed.view.state.tr.setSelection(main.ed.view.state.selection.constructor.near(main.ed.view.state.doc.resolve(p))));
+      const AB = cm('aa\n\nbb'), blank = () => { let at = -1; main.ed.view.state.doc.descendants((x, p) => { if (at < 0 && x.type.name === 'paragraph' && !x.content.size) at = p + 1; }); return at; };
+      main.ed.set(cm('aa\n\n&nbsp;\n\nbb')); caret(blank()); main.ed.cmd('colbreak'); ok(main.ed.get() === cm('aa\n\n+++\nbb'), 'podział w pustym wierszu zużywa ten wiersz: ' + JSON.stringify(main.ed.get()));
+      for (const back of ['cols:flow', 'colmerge']) { main.ed.set(AB); caret(9); main.ed.cmd('colbreak'); ok(!main.ed.get().includes('&nbsp;'), 'podział na końcu nie dopisuje pustego wiersza: ' + JSON.stringify(main.ed.get())); main.ed.cmd(back); ok(main.ed.get() === AB, 'podział i sklejenie (' + back + ') wracają do tego samego: ' + JSON.stringify(main.ed.get())); }
+      main.ed.set(AB); caret(3); main.ed.cmd('colbreak'); main.ed.cmd('cols:flow'); ok(main.ed.get() === AB, 'podział na samym początku i sklejenie: ' + JSON.stringify(main.ed.get()));
+      main.ed.set(AB); caret(9); main.ed.cmd('colbreak'); main.ed.find('aa'); main.ed.collapse(); main.ed.cmd('cols:split'); ok(!main.ed.get().includes('&nbsp;') && main.ed.text().includes('bb'), 'przeniesienie podziału przy pustej kolumnie: ' + JSON.stringify(main.ed.get()));
+      main.ed.set(cm('aa\n\n---\n\nbb')); caret(5); main.ed.cmd('colbreak'); main.ed.typeKeys('x'); ok(main.ed.get().includes('\n---\n'), 'pisanie po podziale nie kasuje nowej strony w kolumnie: ' + JSON.stringify(main.ed.get()));
+      main.ed.set(longMd); main.dirty = false; applyPages(pageLayout()); }
     // kartka przepełniona (np. tekst wstawiony nad odstępem, zanim strony zdążyły się przeliczyć): program sam układa strony od nowa
     { const tr = main.ed.view.state.tr.insertText('Wstawiony długi tekst. '.repeat(40), 1); main.ed.view.dispatch(tr.setMeta('addToHistory', false)); main.dirty = false;
       const o0 = overflows, over = fitGaps(); await wait(80);
